@@ -3,43 +3,56 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { TABLES, seatPos, MENU, CART_ITEMS, CARTS, CART_BUY_DIST, drunkNow, DZO_BEATS, DZO_HIT, DZO_WINDOW, CARDS, RPS, STAFF, STAFF_PRICE, STAFF_MIN, SINK, SINK_R, WASH_PAY, fmtVND } from './shared.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { TABLES, seatPos, MENU, CART_ITEMS, CARTS, CART_BUY_DIST, drunkNow, DZO_BEATS, DZO_HIT, DZO_WINDOW, CARDS, RPS, STAFF, STAFF_PRICE, STAFF_MIN, SINK, SINK_R, WASH_PAY, MAX_ORDER, fmtVND } from './shared.js';
 import { buildWorld, blocked } from './world.js';
 import { createProps } from './props.js';
 import { createNpcs } from './npc.js';
 import { makeChar, setPose } from './human.js';
 import { sfx } from './audio.js';
-import { textSprite, emojiSprite, lerpAngle, fmt } from './util.js';
+import { textSprite, emojiSprite, freeSprite, lerpAngle, fmt } from './util.js';
 
 const $ = s => document.querySelector(s);
 const isTouch = matchMedia('(pointer:coarse)').matches;
+document.body.classList.toggle('touch', isTouch);
 
 /* ====================== RENDER ====================== */
 const canvas = $('#scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: isTouch, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(innerWidth, innerHeight, false);   // để CSS lo kích thước, nếu không xoay máy sẽ kẹt khung cũ
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x120c16, 22, 85);
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.08, 700);
+scene.fog = new THREE.Fog(0x1c1220, 24, 95);
+const viewSize = () => [canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight];
+const baseFov = () => { const [w, h] = viewSize(); return w < h ? 68 : 58; };   // màn dọc cần góc nhìn rộng hơn
+const camera = new THREE.PerspectiveCamera(baseFov(), innerWidth / innerHeight, 0.08, 700);
 
-let quality = isTouch ? 'low' : 'high', composer = null, bloom = null;
+let quality = isTouch ? 'low' : 'high', composer = null, bloom = null, fxaa = null, msaa = false, resScale = 1;
 function applyQuality() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.75 : 1));
-  renderer.setSize(innerWidth, innerHeight);
+  const [w, h] = viewSize(), pr = Math.min(devicePixelRatio, quality === 'high' ? 1.75 : 1.5) * resScale;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.fov = baseFov(); camera.updateProjectionMatrix();
   if (quality === 'high' && !composer) {
-    composer = new EffectComposer(renderer);
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }));
     composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.7, 0.45, 0.72);
+    bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.42, 0.6, 0.85);
     composer.addPass(bloom); composer.addPass(new OutputPass());
+    fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa);
   }
-  composer?.setSize(innerWidth, innerHeight);
+  if (composer) {
+    for (const rt of [composer.renderTarget1, composer.renderTarget2]) { rt.samples = msaa ? 4 : 0; rt.dispose(); }
+    composer.setPixelRatio(pr); composer.setSize(w, h);
+    bloom.setSize(w * pr / 2, h * pr / 2);   // bloom mờ sẵn, nửa độ phân giải là đủ
+    fxaa.enabled = !msaa; fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+  }
   W.extraLights.forEach(l => (l.visible = quality === 'high'));
   $('#qualBtn').textContent = quality === 'high' ? 'HD' : 'SD';
 }
 
 /* ====================== THẾ GIỚI ====================== */
-const W = buildWorld(scene, renderer);
+const W = buildWorld(scene, renderer, { light: isTouch });
 const props = createProps(scene);
 props.kitchenSteam = W.dyn.steam;
 const N = createNpcs(scene, props, sfx);
@@ -65,15 +78,19 @@ function createPlayer(p) {
   if (p.seat) placeSeat(o);
   return o;
 }
-function removePlayer(id) { const o = players.get(id); if (o) { scene.remove(o.ch.root); players.delete(id); } }
+function removePlayer(id) {
+  const o = players.get(id); if (!o) return;
+  scene.remove(o.ch.root); freeSprite(o.label); freeSprite(o.bubble?.s); freeSprite(o.emo?.s); o.ch.dispose(); players.delete(id);
+}
 function placeSeat(o) { const sp = seatPos(o.seat.t, o.seat.s); o.ch.root.position.set(sp.x, 0, sp.z); o.ch.root.rotation.y = sp.ry; o.target.set(sp.x, 0, sp.z); o.targetRy = sp.ry; }
 function setAct(o, type, dur) { o.act = { type, start: sNow(), dur }; }
-function showEmo(o, e, dur = 3) { if (o.emo) o.ch.root.remove(o.emo.s); const s = emojiSprite(e, 0.5); s.position.y = 2.42; o.ch.root.add(s); o.emo = { s, until: sNow() + dur }; }
+function showEmo(o, e, dur = 3) { if (o.emo) freeSprite(o.emo.s); const s = emojiSprite(e, 0.5); s.position.y = 2.42; o.ch.root.add(s); o.emo = { s, until: sNow() + dur }; }
 function showBubble(o, text, dur = 6) {
-  if (o.bubble) o.ch.root.remove(o.bubble.s);
+  if (o.bubble) freeSprite(o.bubble.s);
   const s = textSprite(text.length > 44 ? text.slice(0, 42) + '…' : text, { bg: 'rgba(255,248,232,.96)', color: '#3a1604', size: 30, scale: 0.34 });
   s.position.y = 2.32; o.ch.root.add(s); o.bubble = { s, until: sNow() + dur };
 }
+const setSeated = on => { $('#seatBar').hidden = !on; document.body.classList.toggle('seated', on); if (on) endJoy(); };
 const mySeat = () => me?.seat || null;
 const myTable = () => me?.seat ? me.seat.t : -1;
 const seatedAt = t => [...players.values()].filter(p => p.seat?.t === t);
@@ -125,7 +142,10 @@ function renderMenu() {
     const q = cart[k] || 0; total += q * m.price;
     const row = document.createElement('div'); row.className = 'mi';
     row.innerHTML = `<span class="e">${m.emo}</span><span class="n">${esc(m.name)}<small>${fmt(m.price)}</small></span><span class="qty"><button type="button" data-d="-1">−</button><b>${q}</b><button type="button" data-d="1">+</button></span>`;
-    row.querySelectorAll('button').forEach(b => b.onclick = () => { cart[k] = Math.max(0, Math.min(6, (cart[k] || 0) + +b.dataset.d)); sfx.pop(); renderMenu(); });
+    row.querySelectorAll('button').forEach(b => b.onclick = () => {
+      if (+b.dataset.d > 0 && Object.values(cart).reduce((s, n) => s + n, 0) >= MAX_ORDER) return toast(`Mỗi lần gọi tối đa <b>${MAX_ORDER} món</b> nha!`);
+      cart[k] = Math.max(0, (cart[k] || 0) + +b.dataset.d); sfx.pop(); renderMenu();
+    });
     L.appendChild(row);
   }
   $('#menuTotal').innerHTML = `${fmt(total)} <small>· ví ${fmt(money)}</small>`;
@@ -158,33 +178,67 @@ let scope = 'quan';
 $('#scopeBtn').onclick = () => { if (!mySeat()) return toast('Ngồi vào bàn mới chat riêng bàn được'); scope = scope === 'ban' ? 'quan' : 'ban'; updScope(); };
 function updScope() { if (!mySeat()) scope = 'quan'; $('#scopeBtn').textContent = scope === 'ban' ? 'Bàn' : 'Quán'; $('#scopeBtn').classList.toggle('ban', scope === 'ban'); }
 $('#chatForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#chatInput').value.trim(); if (v) socket.emit('chat', { text: v, scope }); $('#chatInput').value = ''; $('#chatInput').blur(); });
+$('#chatBtn').onclick = () => { document.body.classList.add('chatting'); $('#chatInput').focus(); };
+$('#chatInput').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#chatInput')) document.body.classList.remove('chatting'); }, 250));
+$('#scopeBtn').addEventListener('pointerdown', e => e.preventDefault());   // đổi kênh mà không làm tụt bàn phím
+// bàn phím ảo: đẩy khung chat lên ngay trên bàn phím
+const vv = window.visualViewport;
+const onVV = () => document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px');
+vv?.addEventListener('resize', onVV); vv?.addEventListener('scroll', onVV);
+if (isTouch) $('#chatInput').placeholder = 'Nhắn gì đó…';
 
 $('#soundBtn').onclick = () => { $('#soundBtn').textContent = sfx.toggle() ? '🔊' : '🔇'; };
-$('#qualBtn').onclick = () => { quality = quality === 'high' ? 'low' : 'high'; autoQ.locked = true; applyQuality(); toast('Đồ hoạ: <b>' + (quality === 'high' ? 'Cao' : 'Tiết kiệm') + '</b>'); };
+$('#qualBtn').onclick = () => { quality = quality === 'high' ? 'low' : 'high'; autoQ.locked = true; resScale = 1; applyQuality(); toast('Đồ hoạ: <b>' + (quality === 'high' ? 'Cao' : 'Tiết kiệm') + '</b>'); };
 $('#boardBtn').onclick = () => ($('#board').hidden = !$('#board').hidden);
 
 /* ====================== MẠNG ====================== */
 const socket = io();
+let profile = null, resume = null;
+const netBar = on => ($('#netBar').hidden = !on);
+socket.on('connect', () => {
+  netBar(false); if (!profile) return;
+  // socket mới sau khi rớt mạng: vào lại đúng người, đúng chỗ
+  if (selfId && me) { const p = me.ch.root.position; resume = { x: p.x, z: p.z, seat: me.seat, glass: me.glass }; }
+  socket.emit('join', { ...profile, prevId: selfId || undefined });
+});
+socket.on('disconnect', () => { if (!profile) return; stopDishUI(); closePanels(); netBar(true); });
+socket.on('connect_error', () => { if (profile) netBar(true); });
 socket.on('hello', d => { offset = d.now - Date.now() / 1000; });
 $('#joinForm').addEventListener('submit', e => {
   e.preventDefault();
+  if (profile) return;
   const name = $('#name').value.trim(); if (!name) return;
   try { localStorage.setItem('nhau-name', name); } catch { }
   sfx.init(); sfx.clink(0.8);
-  socket.emit('join', { name, shirt, hair, gender, token });
+  profile = { name, shirt, hair, gender, token };
+  if (socket.connected) socket.emit('join', profile);
   $('#join').classList.add('leaving'); setTimeout(() => $('#join').remove(), 800);
   $('#hud').hidden = false;
 });
 socket.on('init', d => {
   offset = d.now - Date.now() / 1000;
+  const again = joined;
+  [...players.keys()].forEach(removePlayer);
+  tableState.forEach(T => Object.assign(T, { dzo: null, rps: null, spin: null, dice: null }));
+  ['#rpsPanel', '#dicePanel', '#cardPanel'].forEach(p => ($(p).hidden = true));
   selfId = d.selfId;
-  d.players.forEach(createPlayer); me = players.get(selfId);
+  d.players.forEach(createPlayer); me = players.get(selfId); me.label.scale.multiplyScalar(0.72);
   d.tables.forEach(T => { if (!TABLES[T.id].npc) props.setItems(T.id, T.items); if (T.spin) props.startSpin(T.id, T.spin); });
   N.jobs = d.jobs.slice();
   $('#count').textContent = d.players.length;
-  joined = true; camYaw = Math.PI; updGlassBtn(); setMoney(d.money); staffState = d.staff; N.setStaff(d.staff, sNow());
+  joined = true; setSeated(false); updGlassBtn(); setMoney(d.money); staffState = d.staff; N.setStaff(d.staff, sNow());
+  if (again) {
+    if (resume) {
+      const R = resume; resume = null;
+      me.ch.root.position.set(R.x, 0, R.z); socket.emit('move', { x: R.x, z: R.z, ry: 0, moving: false });
+      if (R.seat) socket.emit('sit', R.seat);
+      if (R.glass !== me.glass) socket.emit('glass', R.glass);
+    }
+    return toast('✅ Đã vào lại quán, nhậu tiếp thôi!');
+  }
+  camYaw = Math.PI;
   if (d.fresh && d.money) setTimeout(() => toast(`💰 Quán tặng <b>${fmtVND(d.money)}</b> tiền nhậu. Hết tiền thì vô rửa chén!`), 3500);
-  addMsg({ sys: 'Chào mừng tới Quán Nhậu Online 🍻 Đi tới ghế trống, bấm E để ngồi.' });
+  addMsg({ sys: 'Chào mừng tới Quán Nhậu Online 🍻 ' + (isTouch ? 'Kéo cần bên trái để đi, kéo mạnh để chạy. Tới ghế trống thì bấm nút Ngồi.' : 'Đi tới ghế trống, bấm E để ngồi.') });
   setTimeout(() => toast('Bàn có người ngồi sẵn là <b>khách quen</b> – kiếm bàn trống mà ngồi nha!'), 1500);
 });
 socket.on('joined', createPlayer);
@@ -199,7 +253,7 @@ socket.on('seat', d => {
   if (d.seat) placeSeat(o);
   else { o.ch.root.position.set(d.x, 0, d.z); o.target.set(d.x, 0, d.z); }
   if (o === me) {
-    $('#seatBar').hidden = !d.seat; closePanels(); updScope();
+    setSeated(!!d.seat); closePanels(); updScope();
     if (d.seat) { camYaw = seatPos(d.seat.t, d.seat.s).ry + Math.PI; camPitch = 0.38; camDist = 3.2; sfx.pop(); }
     else { camDist = 6; }
   }
@@ -340,7 +394,7 @@ function renderDice() {
   const D = tableState[myTable()]?.dice, P = $('#dicePanel'); if (!D) return;
   const mine = diceBets[selfId]?.side;
   P.innerHTML = `<h3>🎲 Lắc xúc xắc – Tài hay Xỉu?</h3><p>Đặt cửa trước khi mở bát (tính điểm ảo)</p>
-    <div class="big3"><button type="button" data-s="tai" class="${mine === 'tai' ? 'on' : ''}">🔴<small>TÀI 11–17</small></button><button type="button" data-s="xiu" class="${mine === 'xiu' ? 'on' : ''}">🔵<small>XỈU 4–10</small></button></div>
+    <div class="big3"><button type="button" data-s="tai" class="${mine === 'tai' ? 'on' : ''}">🔴<small>TÀI 11–18</small></button><button type="button" data-s="xiu" class="${mine === 'xiu' ? 'on' : ''}">🔵<small>XỈU 3–10</small></button></div>
     <div class="timer"><i id="diceT"></i></div><p style="font-size:12px">${Object.values(diceBets).map(b => `${esc(b.name)}: ${b.side === 'tai' ? 'Tài' : 'Xỉu'}`).join(' · ') || 'Chưa ai đặt'}</p>`;
   P.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { socket.emit('dice:bet', b.dataset.s); sfx.pop(); });
   P.hidden = false;
@@ -375,8 +429,10 @@ function interact() {
   if (dish) return;
   if (nearSink) return socket.emit('wash:start');
   if (nearSeat) socket.emit('sit', nearSeat);
-  else toast('Đi lại gần một ghế trống rồi bấm E');
+  else toast(isTouch ? 'Đi lại gần một ghế trống rồi bấm Ngồi' : 'Đi lại gần một ghế trống rồi bấm E');
 }
+$('#prompt').addEventListener('click', interact);
+$('#useBtn').addEventListener('click', interact);
 function openBuy() {
   if (nearCart == null) return;
   const C = CARTS[nearCart];
@@ -412,23 +468,29 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; endJoy(); fingers.clear(); });
 
-let camYaw = Math.PI, camPitch = 0.32, camDist = 6, drag = null;
-canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); });
+let camYaw = Math.PI, camPitch = 0.32, camDist = 6;
+const fingers = new Map();
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+canvas.addEventListener('pointerdown', e => { if (document.activeElement === $('#chatInput')) $('#chatInput').blur(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
-  if (!drag || drag.id !== e.pointerId) return;
-  camYaw -= (e.clientX - drag.x) * 0.006; camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - drag.y) * 0.004, 0.02, 1.2);
-  drag.x = e.clientX; drag.y = e.clientY;
+  const f = fingers.get(e.pointerId); if (!f) return;
+  const dx = e.clientX - f.x, dy = e.clientY - f.y, before = fingers.size === 2 ? spread() : 0;
+  f.x = e.clientX; f.y = e.clientY;
+  if (before) camDist = THREE.MathUtils.clamp(camDist * before / Math.max(1, spread()), 1.6, 14);
+  else if (fingers.size === 1) { camYaw -= dx * 0.006; camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.004, 0.02, 1.2); }
 });
-canvas.addEventListener('pointerup', () => (drag = null)); canvas.addEventListener('pointercancel', () => (drag = null));
+const liftFinger = e => fingers.delete(e.pointerId);
+canvas.addEventListener('pointerup', liftFinger); canvas.addEventListener('pointercancel', liftFinger);
+addEventListener('contextmenu', e => { if (isTouch || e.target === canvas) e.preventDefault(); });
 canvas.addEventListener('wheel', e => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.006, 1.6, 14); }, { passive: true });
-const stick = $('#stick'), knob = stick.querySelector('.knob'), joy = { x: 0, y: 0, id: null };
+const stick = $('#stick'), knob = stick.querySelector('.knob'), joy = { x: 0, y: 0, id: null, run: false };
 stick.addEventListener('pointerdown', e => { joy.id = e.pointerId; stick.setPointerCapture(e.pointerId); moveJoy(e); });
 stick.addEventListener('pointermove', e => { if (e.pointerId === joy.id) moveJoy(e); });
-const endJoy = () => { joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+const endJoy = () => { joy.id = null; joy.x = joy.y = 0; joy.run = false; stick.classList.remove('run'); knob.style.transform = ''; };
 stick.addEventListener('pointerup', endJoy); stick.addEventListener('pointercancel', endJoy);
-function moveJoy(e) { const r = stick.getBoundingClientRect(); let dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2; const l = Math.hypot(dx, dy), m = 40; if (l > m) { dx *= m / l; dy *= m / l; } joy.x = dx / m; joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+function moveJoy(e) { const r = stick.getBoundingClientRect(); let dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2; const l = Math.hypot(dx, dy), m = 40; joy.run = l > 62; stick.classList.toggle('run', joy.run); if (l > m) { dx *= m / l; dy *= m / l; } joy.x = dx / m; joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
 
 /* ====================== RỬA CHÉN ====================== */
 let dish = null;
@@ -467,7 +529,7 @@ function drawDish() {
   const pr = dishProgress();
   $('#washBar').style.width = Math.min(100, pr.shown * 100) + '%';
   if (pr.clean >= 0.999 && pr.timeK < 1) $('#washHint').textContent = 'Sạch rồi, tráng nước thêm xíu…';
-  else $('#washHint').textContent = 'Kéo chuột / vuốt lên vết dơ để kỳ (hoặc bấm Space liên tục)';
+  else $('#washHint').textContent = isTouch ? 'Vuốt lên vết dơ để kỳ cho sạch' : 'Kéo chuột lên vết dơ để kỳ (hoặc bấm Space liên tục)';
 }
 function scrubAt(x, y, amt) {
   if (!dish || dish.sent) return;
@@ -502,7 +564,7 @@ const dzoBtn = document.querySelector('.act[data-a="dzo"]');
 const tmp = new THREE.Vector3(), look = new THREE.Vector3();
 const volAt = (p, r) => (me ? Math.max(0, 1 - me.ch.root.position.distanceTo(p) / r) : 0.3);
 let lastSend = 0, wasMoving = false, warned = 0;
-const autoQ = { t: 0, frames: 0, locked: false, checks: 0 };
+const autoQ = { t: 0, frames: 0, locked: false, checks: 0, triedMsaa: false };
 const bikeSide = new Map();
 
 function update(dt, t) {
@@ -525,7 +587,7 @@ function update(dt, t) {
         const yaw = camYaw + wob;
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         let mx = fx * f + rx * r, mz = fz * f + rz * r; const l = Math.hypot(mx, mz); mx /= l; mz /= l;
-        const sp = (keys.shift ? 5.5 : 3.2) * mag * dt * (1 - d * 0.25);
+        const sp = (keys.shift || joy.run ? 5.5 : 3.2) * mag * dt * (1 - d * 0.25);
         if (!blocked(p.x + mx * sp, p.z)) p.x += mx * sp;
         if (!blocked(p.x, p.z + mz * sp)) p.z += mz * sp;
         me.targetRy = Math.atan2(mx, mz);
@@ -541,14 +603,15 @@ function update(dt, t) {
       TABLES.forEach(T => { if (T.npc || Math.abs(p.x - T.x) > T.L / 2 + 2 || Math.abs(p.z - T.z) > 2.2) return; for (let s = 0; s < T.n; s++) { if (occ.has(T.id + ':' + s)) continue; const sp = seatPos(T.id, s), dd = Math.hypot(p.x - sp.x, p.z - sp.z); if (dd < bd) { bd = dd; best = { t: T.id, s }; } } });
       nearSeat = best;
       nearSink = Math.hypot(p.x - SINK.x, p.z - SINK.z) < SINK_R - 0.15;
-      const pr = $('#prompt');
+      const pr = $('#prompt'), kE = isTouch ? '' : '<kbd>E</kbd> ';
+      setUse(dish ? null : nearSink ? ['🧽', 'Rửa chén'] : best ? ['🪑', 'Ngồi'] : null);
       if (dish) pr.classList.remove('show');
-      else if (nearSink) { pr.innerHTML = `<kbd>E</kbd> Rửa chén kiếm tiền (${fmtVND(WASH_PAY)}/cái)`; pr.classList.add('show'); }
-      else if (best) { const T = TABLES[best.t], c = seatedAt(T.id).length; pr.innerHTML = `<kbd>E</kbd> Ngồi ${T.name} <small>· ${c}/${T.n} người</small>`; pr.classList.add('show'); } else pr.classList.remove('show');
+      else if (nearSink) { pr.innerHTML = `${kE}Rửa chén kiếm tiền (${fmtVND(WASH_PAY)}/cái)`; pr.classList.add('show'); }
+      else if (best) { const T = TABLES[best.t], c = seatedAt(T.id).length; pr.innerHTML = `${kE}Ngồi ${T.name} <small>· ${c}/${T.n} người</small>`; pr.classList.add('show'); } else pr.classList.remove('show');
       const zone = dish ? ['Bồn rửa chén', 'Kỳ cho sạch nha con!'] : p.z > 6 ? ['Trong quán Anh Ken', 'Bồn rửa chén ở góc phải – kiếm tiền nhậu!'] : p.z < -5 ? ['Giữa đường', 'Coi chừng xe máy nha!'] : ['Vỉa hè', 'Kiếm bàn trống ngồi đi!'];
       setZone(...zone);
     } else {
-      $('#prompt').classList.remove('show'); nearSeat = null;
+      $('#prompt').classList.remove('show'); nearSeat = null; setUse(null);
       const T = TABLES[myTable()];
       setZone(T.name, `${seatedAt(T.id).length} người · Space để DZÔ!`);
     }
@@ -560,7 +623,7 @@ function update(dt, t) {
       CARTS.forEach((c, i) => { const s = N.cartPos(i, st); if (s.visible && Math.hypot(s.x - T.x, s.z - T.z) < CART_BUY_DIST) nearCart = i; });
     }
     const cp = $('#cartPrompt');
-    if (nearCart != null) { cp.innerHTML = `🛒 ${CARTS[nearCart].name} ghé ngang – <kbd>F</kbd> mua`; cp.classList.add('show'); } else { cp.classList.remove('show'); if (!$('#buyPanel').hidden) $('#buyPanel').hidden = true; }
+    if (nearCart != null) { cp.innerHTML = `🛒 ${CARTS[nearCart].name} ghé ngang – ${isTouch ? '<b>bấm để mua</b>' : '<kbd>F</kbd> mua'}`; cp.classList.add('show'); } else { cp.classList.remove('show'); if (!$('#buyPanel').hidden) $('#buyPanel').hidden = true; }
 
     // độ phê
     $('#pheBar').style.width = Math.min(100, d * 100) + '%';
@@ -578,8 +641,8 @@ function update(dt, t) {
     camera.lookAt(look);
     if (d > 0.02) {
       camera.rotateZ(Math.sin(t * 0.9) * 0.07 * d);
-      camera.fov = 58 + Math.sin(t * 0.63) * 5 * d; camera.updateProjectionMatrix();
-    } else if (camera.fov !== 58) { camera.fov = 58; camera.updateProjectionMatrix(); }
+      camera.fov = baseFov() + Math.sin(t * 0.63) * 5 * d; camera.updateProjectionMatrix();
+    } else if (camera.fov !== baseFov()) { camera.fov = baseFov(); camera.updateProjectionMatrix(); }
   } else {
     const a = t * 0.05;
     camera.position.set(Math.sin(a) * 6 - 2, 2.6 + Math.sin(t * 0.2) * 0.3, -7 + Math.cos(a) * 2);
@@ -595,7 +658,7 @@ function update(dt, t) {
     if (beat !== D.beat && beat >= 0) {
       D.beat = beat; sfx.beat(beat);
       const big = $('#dzoBig');
-      big.innerHTML = ['MỘT', 'HAI', 'BA', 'DZÔ!!!'][beat] + (beat === 3 && !myDzoHit ? '<small>bấm SPACE / 🥂 ngay!</small>' : '');
+      big.innerHTML = ['MỘT', 'HAI', 'BA', 'DZÔ!!!'][beat] + (beat === 3 && !myDzoHit ? `<small>${isTouch ? 'bấm nút 🥂 ngay!' : 'bấm SPACE / 🥂 ngay!'}</small>` : '');
       big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop');
     }
     const inWin = e - DZO_HIT >= DZO_WINDOW[0] && e - DZO_HIT <= DZO_WINDOW[1];
@@ -631,7 +694,7 @@ function update(dt, t) {
       else if (TS.rps && TS.rps.phase === 'pick' && (TS.rps.a === o.id || TS.rps.b === o.id)) act = 'rps';
       else if (TS.dice) act = 'clap';
     }
-    o.walk = o.moving && !o.seat ? o.walk + dt * (o === me && keys.shift ? 11 : 8) : 0;
+    o.walk = o.moving && !o.seat ? o.walk + dt * (o === me && (keys.shift || joy.run) ? 11 : 8) : 0;
     let lookA = 0;
     if (o.seat && o.bubble == null) {
       const talkers = seatedAt(o.seat.t).filter(x => x !== o && x.bubble);
@@ -642,8 +705,8 @@ function update(dt, t) {
     setPose(ch, { mode: o.seat ? 'sit' : (o.moving ? 'walk' : 'stand'), act, k, ph: o.walk, t, look: lookA });
     ch.root.rotation.z = Math.sin(t * 1.1 + ch.seed) * 0.05 * d;
     ch.update(dt);
-    if (o.bubble && st > o.bubble.until) { ch.root.remove(o.bubble.s); o.bubble = null; }
-    if (o.emo && st > o.emo.until) { ch.root.remove(o.emo.s); o.emo = null; }
+    if (o.bubble && st > o.bubble.until) { freeSprite(o.bubble.s); o.bubble = null; }
+    if (o.emo && st > o.emo.until) { freeSprite(o.emo.s); o.emo = null; }
     if (!o.emo && d > 0.6) showEmo(o, '🥴', 4);
     o.label.visible = !(o === me && mySeat());
   }
@@ -661,6 +724,8 @@ function update(dt, t) {
     sfx.crowd(Math.max(0, 1 - Math.hypot(me.ch.root.position.x, me.ch.root.position.z - 1) / 25));
   }
 }
+let useCache = '';
+function setUse(u) { const k = u ? u.join('|') : ''; if (k === useCache) return; useCache = k; $('#useBtn').hidden = !u; if (u) { $('#useIco').textContent = u[0]; $('#useLbl').textContent = u[1]; } }
 let zoneCache = '';
 function setZone(a, b) { const k = a + b; if (k === zoneCache) return; zoneCache = k; $('#zone').textContent = a; $('#zoneSub').textContent = b; }
 
@@ -670,15 +735,27 @@ function loop() {
   update(dt, t);
   if (quality === 'high' && composer) composer.render(); else renderer.render(scene, camera);
   if (++frames === 3) $('#loading').classList.add('done');
+  if (frames === 90) W.bakeShadows();   // khách quen đã ngồi đúng tư thế
   // tự hạ đồ hoạ nếu máy yếu
-  if (joined && !autoQ.locked && quality === 'high') {
+  if (joined && !autoQ.locked && !document.hidden) {
     autoQ.t += dt; autoQ.frames++;
     if (autoQ.t > 4) {
       const fps = autoQ.frames / autoQ.t; autoQ.t = 0; autoQ.frames = 0;
-      if (fps < 40 && ++autoQ.checks >= 2) { quality = 'low'; applyQuality(); toast('Máy hơi đuối – đã chuyển sang <b>đồ hoạ tiết kiệm</b> (bấm HD để bật lại)'); }
+      // máy dư sức → bật khử răng cưa MSAA; không kham nổi thì quay lại FXAA
+      if (quality === 'high' && !autoQ.triedMsaa && fps > 57) { autoQ.triedMsaa = msaa = true; applyQuality(); }
+      else if (msaa && fps < 50) { msaa = false; applyQuality(); }
+      else if (fps >= (quality === 'high' ? 34 : 30)) autoQ.checks = 0;
+      else if (++autoQ.checks >= 2) {
+        autoQ.checks = 0;
+        if (resScale > 0.7) { resScale -= 0.15; applyQuality(); }
+        else if (quality === 'high') { quality = 'low'; resScale = 1; applyQuality(); toast('Máy hơi đuối – đã chuyển sang <b>đồ hoạ tiết kiệm</b> (bấm HD để bật lại)'); }
+      }
     }
   }
   requestAnimationFrame(loop);
 }
 loop();
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); });
+addEventListener('resize', applyQuality); addEventListener('orientationchange', () => setTimeout(applyQuality, 300));
+canvas.addEventListener('webglcontextrestored', () => { W.captureEnv(); W.bakeShadows(); });
+// Mở với #debug để soi cảnh từ console khi cần đo hiệu năng
+if (location.hash === '#debug') window.__ken = { THREE, scene, camera, renderer, W, N, players, get composer() { return composer; }, get bloom() { return bloom; }, get me() { return me; }, look: (y, p, d) => { camYaw = y; camPitch = p; camDist = d; }, lock: () => (autoQ.locked = true) };

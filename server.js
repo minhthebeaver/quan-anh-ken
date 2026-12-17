@@ -11,7 +11,8 @@ const server = http.createServer(app);
 const io = new Server(server, { perMessageDeflate: false });
 const PORT = process.env.PORT || 3000;
 
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+// Luôn hỏi lại bản mới (ETag → 304 nếu không đổi) để sau khi deploy không bị lẫn file cũ và mới
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
 const game = attachGame(io);
 app.get('/health', (_q, res) => res.json({ ok: true, players: game.players.size }));
 

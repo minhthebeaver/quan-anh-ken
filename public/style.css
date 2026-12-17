@@ -4,9 +4,13 @@
   --sans:'Be Vietnam Pro',system-ui,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#0d0806;color:var(--cream);font-family:var(--sans)}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;background:#0d0806;color:var(--cream);font-family:var(--sans)}
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button,input{font:inherit;color:inherit}
+button{touch-action:manipulation}
+#hud,#join button{-webkit-user-select:none;user-select:none}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(10,3,14,.5) 100%)}
 kbd{font-family:var(--sans);font-size:10px;padding:1px 5px;border-radius:5px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--amber)}
 #drunkFx{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:1;background:radial-gradient(ellipse at center,transparent 40%,rgba(255,60,120,.35) 100%);mix-blend-mode:screen}
 
@@ -60,10 +64,12 @@ body.photo #hud{opacity:0}
 .board small{color:#c9a987}
 
 .prompt{position:absolute;left:50%;bottom:124px;transform:translate(-50%,10px);opacity:0;transition:.2s;padding:9px 18px;border-radius:999px;background:rgba(255,232,180,.95);color:#4a1a06;font-weight:700;font-size:14px;white-space:nowrap}
-.prompt.show{opacity:1;transform:translate(-50%,0)}
+.prompt.show{pointer-events:auto;cursor:pointer;opacity:1;transform:translate(-50%,0)}
 .prompt kbd{background:#4a1a06;color:#ffe3a8;border:0}
 .prompt.cart{bottom:168px;background:rgba(255,210,80,.96);pointer-events:auto;cursor:pointer}
 .prompt.cart:not(.show){pointer-events:none}
+.net{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:14px 22px;border-radius:16px;background:rgba(24,12,8,.92);border:1px solid var(--amber);font-weight:700;text-align:center;z-index:5}
+.use,.chat-btn{display:none}
 
 .actions{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;padding:8px;border-radius:20px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);pointer-events:auto}
 .act{position:relative;width:70px;padding:9px 2px 7px;border-radius:14px;border:1px solid transparent;background:rgba(255,255,255,.05);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;transition:.15s}
@@ -128,22 +134,54 @@ body.photo #hud{opacity:0}
 .knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe08a,#e8722a)}
 
 @media (max-width:1100px){.act{width:58px}.act .lbl{font-size:9.5px}.chat{width:250px}}
+/* ---------- Màn nhỏ & màn cảm ứng ---------- */
 @media (max-width:820px),(pointer:coarse){
-  #join{align-items:flex-end;padding:18px;background:linear-gradient(0deg,rgba(14,6,4,.96) 15%,rgba(14,6,4,.5) 65%,transparent)}
-  .lead{display:none}
-  .stick{display:block}
-  .place{top:10px;left:10px}.zone-sub{display:none}
-  .top-right{top:10px;right:10px;flex-wrap:wrap;justify-content:flex-end;max-width:58vw;gap:5px}
-  .stat{padding:6px 10px;font-size:11.5px}.icon-btn{min-width:34px;height:34px}
-  .actions{left:auto;right:8px;bottom:10px;transform:none;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:5px}
-  .act{width:54px;padding:6px 1px 4px}.act .ico{font-size:19px}.act .lbl{font-size:9px}.act kbd{display:none}
-  .chat{left:10px;right:auto;width:46vw;bottom:auto;top:62px}.messages{max-height:90px}
-  .panel{right:8px;left:8px;width:auto;bottom:auto;top:60px;max-height:50vh}
-  .game{top:40%}
-  .prompt{bottom:auto;top:55%}.prompt.cart{top:62%}
+  :root{--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--kb:0px}
+  #join{padding:18px calc(18px + var(--r)) calc(18px + var(--b)) calc(18px + var(--l));overflow-y:auto;background:linear-gradient(0deg,rgba(14,6,4,.96) 15%,rgba(14,6,4,.5) 65%,transparent)}
+  .join-card{margin-top:auto}
+  .lead{display:none}.eyebrow{font-size:11px;letter-spacing:.16em}
+  .sw{width:38px;height:38px}.chipb{padding:10px 14px}
+  .wide,.zone-sub{display:none}
+  .place{top:calc(8px + var(--t));left:calc(8px + var(--l));padding:5px 12px 5px 5px;gap:8px;max-width:calc(100vw - 256px)}
+  .pico{width:30px;height:30px;font-size:16px;flex:none}.place>div:last-child{min-width:0}.zone{font-size:13px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .top-right{top:calc(8px + var(--t));right:calc(8px + var(--r));flex-wrap:wrap;justify-content:flex-end;max-width:246px;gap:6px}.top-right .icon-btn{min-width:38px;padding:0 4px}
+  .stat{padding:0 10px;height:32px;font-size:12px;order:2}.moneychip,.top-right .icon-btn{order:1}.moneychip{height:40px;padding:0 9px}.phe .bar{width:44px}
+  .board{top:calc(100px + var(--t));right:calc(8px + var(--r))}
+  .toasts{top:calc(176px + var(--t));width:100%;padding:0 12px}.toast{white-space:normal;text-align:center;border-radius:16px;font-size:13.5px}
+
+  .chat{left:calc(10px + var(--l));right:auto;width:min(60vw,300px);bottom:auto;top:calc(88px + var(--t));pointer-events:none}.messages{max-height:96px}.msg.sys{background:rgba(16,8,6,.55);padding:3px 9px;border-radius:10px;font-style:normal}
+  .chat-row{display:none}
+  .chatting .chat-row{display:flex;pointer-events:auto;position:fixed;z-index:30;left:calc(8px + var(--l));right:calc(8px + var(--r));bottom:calc(8px + var(--kb) + var(--b));background:rgba(24,12,8,.96)}
+  .chat-row input{font-size:16px;padding:13px 12px}.chat-row button{min-width:48px}
+  .chat-btn{display:grid;place-items:center;position:absolute;left:calc(12px + var(--l));bottom:calc(156px + var(--b));width:44px;height:44px;font-size:18px;padding:0}
+
+  .touch .stick{display:block;left:calc(20px + var(--l));bottom:calc(20px + var(--b))}.touch.seated .stick{display:none}
+  .stick.run{border-color:var(--amber);box-shadow:0 0 0 5px rgba(255,192,74,.25)}
+  .use{position:absolute;right:calc(20px + var(--r));bottom:calc(30px + var(--b));width:92px;height:92px;border-radius:50%;border:2px solid rgba(255,240,200,.7);pointer-events:auto;cursor:pointer;color:#3a1204;background:linear-gradient(180deg,#ffe08a,#ffb030 60%,#e8722a);box-shadow:0 8px 26px rgba(255,140,40,.45);font-size:12.5px}
+  .touch .use{display:grid;place-content:center;justify-items:center;gap:1px}.use span{font-size:30px;line-height:1.1}.use:active,.act:active{transform:scale(.94)}
+
+  .actions{left:calc(8px + var(--l));right:calc(8px + var(--r));bottom:calc(8px + var(--b));transform:none;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:6px}
+  .act{width:auto;min-height:60px;padding:7px 1px 5px;justify-content:center}.act .ico{font-size:22px}.act .lbl{font-size:10.5px}.act kbd{display:none}
+  .prompt,.prompt.cart{bottom:calc(212px + var(--b));width:max-content;max-width:calc(100vw - 24px);white-space:normal;text-align:center;font-size:13.5px}
+  .prompt.cart{padding:13px 20px}
+
+  .panel{left:calc(8px + var(--l));right:calc(8px + var(--r));width:auto;top:auto;bottom:calc(8px + var(--b));max-height:62vh;max-height:62dvh;z-index:4}
+  .x{width:44px;height:44px;margin:-10px -10px -10px 0}.qty button{width:40px;height:40px}.primary.sm,.ghost.sm{min-height:44px}
+  .game{left:50%;right:auto;width:min(360px,92vw);top:44%;bottom:auto;max-height:84dvh}
+  .wash canvas{width:min(280px,72vw,48dvh)}
+}
+/* Điện thoại xoay ngang */
+@media (max-height:500px) and (pointer:coarse){
+  .eyebrow,.slogan,.note{display:none}h1{font-size:34px}.join-card{width:min(560px,100%)}.field{margin-bottom:9px}
+  .top-right{max-width:none;flex-wrap:nowrap}.stat{height:40px}.place{max-width:30vw}
+  .chat{top:calc(56px + var(--t));width:38vw}.messages{max-height:70px}.toasts{top:calc(58px + var(--t))}
+  .actions{left:auto;grid-template-columns:repeat(5,62px)}.act{min-height:52px;padding:4px 1px}.act .ico{font-size:19px}
+  .prompt,.prompt.cart{bottom:calc(142px + var(--b))}.touch:not(.seated) .prompt{bottom:calc(24px + var(--b))}
+  .seated .chat-btn{bottom:calc(12px + var(--b))}
+  .panel:not(.game){left:auto;width:min(350px,60vw);top:calc(8px + var(--t));max-height:none}
+  .game{top:50%;padding:12px;gap:7px}.wash canvas{width:44dvh}
 }
 
-.phone{font-size:14px;font-weight:700;color:#ffe08a;background:rgba(196,22,28,.6);padding:3px 10px;border-radius:999px;margin-left:6px;vertical-align:middle}
 .genders{display:flex;gap:10px}.gbtn{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);cursor:pointer;font-weight:700;font-size:15px}
 .gbtn.on{border-color:var(--amber);background:rgba(255,192,74,.2)}
 .moneychip b{color:#7dff9a;font-variant-numeric:tabular-nums}

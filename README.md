@@ -1,5 +1,5 @@
-# 🍻 Quán Anh Ken — Nhậu Online (v2)
-☎ Quán nhậu vỉa hè Sài Gòn 3D, multiplayer realtime (Three.js + Socket.IO). Tiền ảo.
+# 🍻 Quán Anh Ken — Nhậu Online (v3)
+Quán nhậu vỉa hè Sài Gòn 3D, multiplayer realtime (Three.js + Socket.IO). Tiền ảo.
 
 ## Chạy
 ```bash
@@ -7,6 +7,14 @@ npm install
 npm start
 ```
 Mở http://localhost:3000
+
+Kiểm tra server: `npm test`
+
+## Có gì mới ở v3
+- **Đồ hoạ**: bóng đổ, phản chiếu lấy từ chính con phố, đường ướt, bảng neon, dãy nhà xa, cây và mặt nhân vật làm lại.
+- **Điện thoại**: nút Ngồi/Rửa chén, kéo mạnh cần để chạy, chụm hai ngón để zoom, menu trượt từ dưới, chat không bị bàn phím che, chơi được cả màn ngang.
+- **Rớt mạng tự vào lại** đúng chỗ, đúng ghế, giữ điểm (nếu server khởi động lại thì ví và điểm vẫn reset).
+- Mỗi lần gọi tối đa 16 món; hoá đơn bàn không còn dính từ khách trước; server không sập vì gói tin hỏng.
 
 ## Có gì mới ở v2
 - **Bàn theo nhóm, sát nhau hơn**: bàn tâm sự 4 người, nhóm bạn 6, gia đình 8, công ty 12, tiệc lớn 16 (bàn inox ghép dài). 13 bàn trống – 88 ghế.
@@ -34,8 +42,9 @@ Mở http://localhost:3000
 | H | Ẩn giao diện |
 
 ## Hiệu năng
-Gộp mesh tĩnh theo vật liệu, instancing cho ghế/két bia/bóng đèn/rác, không shadow map, 4–6 đèn điểm,
-tự chuyển đồ hoạ tiết kiệm khi FPS thấp (nút HD/SD).
+Gộp mesh tĩnh theo vật liệu, instancing cho ghế/két bia/bóng đèn/rác,
+mỗi nhân vật 2 draw call, bóng đổ chỉ dựng một lần. Tự giảm độ phân giải rồi mới chuyển sang SD khi FPS thấp (nút HD/SD).
+Mở với `#debug` để soi cảnh từ console (`__ken`).
 
 ## Deploy (Render)
 Build `npm install`, Start `npm start`. Dữ liệu ví lưu trong RAM (server khởi động lại sẽ reset).

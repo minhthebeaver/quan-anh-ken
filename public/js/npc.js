@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TABLES, seatPos, KITCHEN, WAITER_NAMES, WAITER_SPEED, waiterPath, staffPath, pointAt, pathLen, CARTS, cartState, DZO_HIT, ALL_ITEMS, STAFF, STAFF_HOME } from './shared.js';
-import { makeChar, setPose } from './human.js';
-import { hash, textSprite, canvasTex, softDot, lerpAngle, bakeParts } from './util.js';
+import { makeChar, setPose, BLOB_M } from './human.js';
+import { hash, textSprite, canvasTex, softDot, lerpAngle, bakeParts, mergeStatic } from './util.js';
 import { VC, VCM } from './world.js';
 
 /* ---------- Các bàn khách quen ---------- */
@@ -48,7 +48,7 @@ export function createNpcs(scene, props, sfx) {
       const sp = seatPos(T.id, s);
       ch.root.position.set(sp.x, 0, sp.z); ch.root.rotation.y = sp.ry; ch.baseRy = sp.ry; ch.seat = s;
       ch.setGlass(o.gender === 'nu' && i % 2 ? 'tra' : 'bia'); ch.setDrunk(G.drunk * (0.6 + hash(T.id, i) * 0.6));
-      ch.sayY = 1.55; scene.add(ch.root); return ch;
+      ch.sayY = 1.55; ch.blob.visible = false; ch.root.traverse(m => { if (m.isMesh) m.castShadow = true; }); scene.add(ch.root); return ch;
     });
     props.setItems(T.id, G.items.map((k, i) => ({ id: 9000 + T.id * 50 + i, k, at: 0 })));
     const lbl = textSprite(T.name, { size: 24, scale: 0.24, bg: 'rgba(30,20,10,.6)' }); lbl.position.set(T.x, 2.25, T.z); scene.add(lbl);
@@ -109,8 +109,10 @@ export function createNpcs(scene, props, sfx) {
       const ember = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 0.3), new THREE.MeshBasicMaterial({ color: 0xff5a14 })); ember.position.set(0, 0.92, 0.33); g.add(ember);
       for (let i = 0; i < 6; i++) bx(0.12, 0.005, 0.25, new THREE.MeshStandardMaterial({ color: 0xe8cf9a }), -0.25 + i * 0.1, 1.0, -0.2);
     } else for (let i = 0; i < 8; i++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 5), new THREE.MeshStandardMaterial({ color: 0xfff8ee })); st.position.set(-0.2 + (i % 4) * 0.13, 1.05, -0.2 + Math.floor(i / 4) * 0.3); st.rotation.z = Math.PI / 2; g.add(st); }
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), BLOB_M); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.015; g.add(shade);
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ map: softDot('rgba(255,210,140,.45)', 64), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     glow.rotation.x = -Math.PI / 2; glow.position.y = 0.02; g.add(glow);
+    mergeStatic(g, g); g.children.forEach(m => (m.castShadow = false));   // xe chạy liên tục nên không dùng bóng dựng sẵn
     const seller = makeChar({ seed: 700 + c.id, gender: c.id ? 'nam' : 'nu', shirt: c.id ? '#5a7ab8' : '#b8546a', hair: c.id ? 'mu' : 'nonla', shorts: false });
     seller.sayY = 2.05; scene.add(seller.root);
     const lbl = textSprite(c.name, { size: 24, scale: 0.24, bg: 'rgba(30,20,10,.75)' }); lbl.position.y = 2.25; g.add(lbl);

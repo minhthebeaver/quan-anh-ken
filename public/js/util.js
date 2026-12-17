@@ -32,18 +32,18 @@ export function softDot(color, size = 64) {
 
 const FONT = '"Be Vietnam Pro", system-ui, sans-serif';
 export function textSprite(text, o = {}) {
-  const fs = o.size || 34, pad = 26;
+  const K = 2, fs = (o.size || 34) * K, pad = 26 * K;
   const c = document.createElement('canvas'); const g = c.getContext('2d');
   const font = `${o.weight || 600} ${fs}px ${FONT}`;
   g.font = font;
-  const w = Math.min(1000, Math.ceil(g.measureText(text).width) + pad * 2), h = fs + 36;
+  const w = Math.min(2000, Math.ceil(g.measureText(text).width) + pad * 2), h = fs + 36 * K;
   c.width = w; c.height = h; g.font = font;
   g.fillStyle = o.bg || 'rgba(20,10,8,.72)';
-  g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, h / 2); g.fill();
-  if (o.border) { g.strokeStyle = o.border; g.lineWidth = 3; g.stroke(); }
+  g.beginPath(); if (g.roundRect) g.roundRect(4, 4, w - 8, h - 8, h / 2); else g.rect(4, 4, w - 8, h - 8); g.fill();
+  if (o.border) { g.strokeStyle = o.border; g.lineWidth = 3 * K; g.stroke(); }
   g.fillStyle = o.color || '#ffe3a8'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, w / 2, h / 2 + 2);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  g.fillText(text, w / 2, h / 2 + 2 * K, w - pad);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
   const sc = (o.scale || 0.38) / h * 1.0;
   s.scale.set(w * sc, h * sc, 1); s.renderOrder = 10;
@@ -55,15 +55,56 @@ export function emojiSprite(emo, scale = 0.45) {
   s.scale.setScalar(scale); s.renderOrder = 11; return s;
 }
 
-/* Gộp toàn bộ mesh tĩnh trong một group theo vật liệu → giảm draw call */
+/* Giải phóng bộ nhớ GPU của một sprite chữ/emoji khi không dùng nữa */
+export function freeSprite(s) { if (!s) return; s.parent?.remove(s); s.material.map?.dispose(); s.material.dispose(); }
+
+/* Normal map tính từ ảnh độ cao (xám) – lặp liền mạch ở mép */
+export function normalTex(canvas, strength = 2) {
+  const w = canvas.width, h = canvas.height, src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), out = g.createImageData(w, h), d = out.data;
+  const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const nx = (H(x - 1, y) - H(x + 1, y)) * strength, ny = (H(x, y + 1) - H(x, y - 1)) * strength, l = 1 / Math.hypot(nx, ny, 1), i = (y * w + x) * 4;
+    d[i] = (nx * l * 0.5 + 0.5) * 255; d[i + 1] = (ny * l * 0.5 + 0.5) * 255; d[i + 2] = (l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  g.putImageData(out, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+}
+
+/* Vật liệu dùng chung: cùng màu + cùng thông số → cùng một vật liệu (gộp mesh được) */
+const matCache = new Map();
+export function sharedMat(Type, color, o = {}) {
+  const c = new THREE.Color(color);
+  if (Object.values(o).some(v => v && typeof v === 'object')) return new Type({ color: c, ...o });
+  const key = Type.name + c.getHexString() + JSON.stringify(o);
+  if (!matCache.has(key)) matCache.set(key, new Type({ color: c, ...o }));
+  return matCache.get(key);
+}
+
+/* Gộp toàn bộ mesh tĩnh trong một group theo vật liệu → giảm draw call.
+   Vật liệu trơn (không texture) được nướng màu vào đỉnh nên gộp chung được dù khác màu. */
+const isPlain = m => m.isMeshStandardMaterial && !m.map && !m.normalMap && !m.emissiveMap && !m.roughnessMap && !m.transparent && m.emissive.getHex() === 0 && m.side === THREE.FrontSide;
+const plainMats = new Map();
+function plainBucket(m) {
+  const r = Math.max(0.1, Math.round(m.roughness * 5) / 5), k = Math.round(m.metalness * 4) / 4, key = r + '|' + k;
+  if (!plainMats.has(key)) plainMats.set(key, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k }));
+  return plainMats.get(key);
+}
 export function mergeStatic(root, scene) {
   root.updateMatrixWorld(true);
   const byMat = new Map(), remove = [];
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.userData.dynamic || Array.isArray(o.material)) return;
-    const key = o.material.uuid;
-    if (!byMat.has(key)) byMat.set(key, { mat: o.material, geos: [] });
+    const plain = isPlain(o.material), mat = plain ? plainBucket(o.material) : o.material, key = mat.uuid;
+    if (!byMat.has(key)) byMat.set(key, { mat, geos: [], plain });
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    if (plain) {
+      const n = g.attributes.position.count, src = o.material.vertexColors && g.attributes.color, col = new Float32Array(n * 3), C = o.material.color;
+      for (let i = 0; i < n; i++) { col[i * 3] = C.r * (src ? src.getX(i) : 1); col[i * 3 + 1] = C.g * (src ? src.getY(i) : 1); col[i * 3 + 2] = C.b * (src ? src.getZ(i) : 1); }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      if (o.material.flatShading) g.computeVertexNormals();
+    }
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     g.applyMatrix4(o.matrixWorld);
@@ -72,13 +113,14 @@ export function mergeStatic(root, scene) {
   });
   remove.forEach(o => o.parent.remove(o));
   let n = 0;
-  for (const { mat, geos } of byMat.values()) {
+  for (const { mat, geos, plain } of byMat.values()) {
     const needColor = geos.some(g => g.attributes.color);
     if (needColor) geos.forEach(g => { if (!g.attributes.color) { const a = new Float32Array(g.attributes.position.count * 3).fill(1); g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3)); } });
     else geos.forEach(g => g.deleteAttribute('color'));
     const merged = mergeGeometries(geos, false);
     if (!merged) continue;
     const m = new THREE.Mesh(merged, mat); m.matrixAutoUpdate = false;
+    m.castShadow = !!plain; m.receiveShadow = !!mat.isMeshStandardMaterial;
     scene.add(m); n++;
   }
   return n;

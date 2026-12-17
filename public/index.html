@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-visual">
 <title>Quán Anh Ken · Nhậu Online</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍻</text></svg>">
 <meta name="theme-color" content="#1a0d08">
@@ -13,6 +13,7 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div id="vignette"></div>
 <div id="drunkFx"></div>
 <div id="loading"><div class="spin">🍻</div><span>Đang kê bàn, ướp bia…</span></div>
 
@@ -35,7 +36,7 @@
   <div class="chip place"><div class="pico">🍻</div><div><div id="zone" class="zone">Vỉa hè</div><div id="zoneSub" class="zone-sub">Kiếm bàn trống ngồi đi!</div></div></div>
 
   <div class="top-right">
-    <div class="chip stat"><i class="dot"></i><b id="count">1</b>&nbsp;đang nhậu</div>
+    <div class="chip stat"><i class="dot"></i><b id="count">1</b><span class="wide">&nbsp;đang nhậu</span></div>
     <div class="chip stat moneychip" title="Ví tiền">💰&nbsp;<b id="money">0đ</b></div>
     <div class="chip stat">⭐&nbsp;<b id="score">0</b></div>
     <div class="chip stat phe" title="Độ phê"><span>🥴</span><div class="bar"><i id="pheBar"></i></div></div>
@@ -47,6 +48,7 @@
 
   <div id="prompt" class="prompt"></div>
   <div id="cartPrompt" class="prompt cart"></div>
+  <div id="netBar" class="net" hidden>📡 Mất kết nối, đang vào lại quán…</div>
 
   <div id="seatBar" class="actions" hidden>
     <button type="button" class="act big" data-a="dzo"><span class="ico">🥂</span><span class="lbl">DZÔ!</span><kbd>Space</kbd></button>
@@ -60,6 +62,9 @@
     <button type="button" class="act" data-a="bill"><span class="ico">🧾</span><span class="lbl">Hoá đơn</span><kbd>B</kbd></button>
     <button type="button" class="act" data-a="stand"><span class="ico">🚶</span><span class="lbl">Đứng dậy</span><kbd>E</kbd></button>
   </div>
+
+  <button id="useBtn" class="use" type="button" hidden><span id="useIco">🪑</span><b id="useLbl">Ngồi</b></button>
+  <button id="chatBtn" class="chip icon-btn chat-btn" type="button" aria-label="Chat">💬</button>
 
   <div class="chat">
     <div id="messages" class="messages"></div>

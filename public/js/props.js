@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TABLES, TABLE_H, ALL_ITEMS, seatPos, UNIT } from './shared.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeParts, canvasTex, softDot, rng } from './util.js';
 import { VC, VCG } from './world.js';
 
@@ -62,21 +63,19 @@ export function createProps(scene) {
     const vis = T.list.filter(it => it.at <= st);
     if (vis.length === T.shown) return;
     T.shown = vis.length;
-    while (T.group.children.length) T.group.remove(T.group.children[0]);
+    [...T.group.children].forEach(m => { T.group.remove(m); m.geometry.dispose(); });
     let d = 0, f = 0; T.hot = [];
-    const used = [];
+    const glossy = [], matte = [];   // cả bàn chỉ tốn tối đa 2 draw call
     for (const it of vis) {
       const md = ALL_ITEMS[it.k]?.model; if (!md) continue;
       const drink = md === 'bottle' || md === 'tea' || md === 'can' || md === 'towel';
       let slot = drink ? T.slots.drinks[d++] : T.slots.foods[f++];
       if (md === 'hotpot' && slot) { f++; }
       if (!slot) continue;
-      const m = new THREE.Mesh(model(md), drink && md !== 'towel' ? VCG : VC);
-      m.position.set(slot[0], 0, slot[1]); m.rotation.y = (it.id * 1.37) % 6.28;
-      T.group.add(m);
+      (drink && md !== 'towel' ? glossy : matte).push(model(md).clone().rotateY((it.id * 1.37) % 6.28).translate(slot[0], 0, slot[1]));
       if (md === 'hotpot') T.hot.push([slot[0], slot[1]]);
     }
-    void used;
+    for (const [geos, mat] of [[glossy, VCG], [matte, VC]]) if (geos.length) { T.group.add(new THREE.Mesh(mergeGeometries(geos, false), mat)); geos.forEach(g => g.dispose()); }
   }
   P.setItems = (i, list) => { P.tables[i].list = list.slice(-44); P.tables[i].shown = -1; };
   P.addItems = (i, adds) => { P.tables[i].list.push(...adds); P.tables[i].list = P.tables[i].list.slice(-44); P.tables[i].shown = -1; };
