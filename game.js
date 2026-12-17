@@ -2,12 +2,16 @@
 import {
   TABLES, seatPos, MENU, CART_ITEMS, ALL_ITEMS, KITCHEN, waiterPath, staffPath, pathLen, WAITER_SPEED,
   CARTS, cartState, CART_BUY_DIST, DRUNK_PER_BEER, drunkNow, DZO_HIT, DZO_WINDOW, CARDS, RPS, rpsBeats,
-  START_MONEY, STAFF, STAFF_PRICE, STAFF_MIN, STAFF_HOME, SINK, SINK_R, WASH_PAY, WASH_NEED, WASH_CAP_5M, WASH_CAP_1H, DISHES, fmtVND
+  START_MONEY, STAFF, STAFF_PRICE, STAFF_MIN, STAFF_HOME, SINK, SINK_R, WASH_PAY, WASH_NEED, WASH_CAP_5M, WASH_CAP_1H, DISHES, MAX_ORDER, fmtVND
 } from './public/js/shared.js';
 
 const now = () => Date.now() / 1000;
-const clean = (v, max) => String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-const clamp = (n, a, b) => Math.max(a, Math.min(b, Number(n) || 0));
+/* Dữ liệu từ client không đáng tin: chỉ nhận đúng kiểu, sai kiểu thì coi như rỗng (không bao giờ ném lỗi) */
+const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const idx = v => (Number.isInteger(v) && v >= 0 ? v : -1);
+const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : undefined);
+const clean = (v, max) => (typeof v === 'string' ? v : '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+const clamp = (n, a, b) => Math.max(a, Math.min(b, num(n)));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const SHIRTS = ['#e8432f', '#2f6fe8', '#f2c230', '#2fae66', '#ffffff', '#1d1d24', '#ff7a2f', '#9b5de5', '#f28ab2', '#7fc8f8'];
 const HAIRS = { nam: ['ngan', 'dinh', 'vuot', 'hoi', 'mu'], nu: ['dai', 'duoi', 'bui', 'ngang'] };
@@ -19,8 +23,8 @@ export function attachGame(io) {
   const wallets = new Map();            // token → { money, wash: [times], spent, last }
   const ipGrants = new Map();           // ip → [times]  (chống tạo ví mới liên tục)
   const tables = TABLES.map(t => ({
-    id: t.id, npc: !!t.npc, seats: new Array(t.n).fill(null), items: [], lines: {}, payers: {}, total: 0,
-    love: 0, dzo: null, rps: null, spin: null, dice: null, cool: {}
+    id: t.id, npc: !!t.npc, seats: new Array(t.n).fill(null), items: [], lines: {}, payers: Object.create(null), total: 0,
+    love: 0, dzo: null, rps: null, spin: null, dice: null, cool: {}, lastGuest: null, cleanTimer: null
   }));
   const waiters = KITCHEN.map(() => ({ freeAt: 0 }));
   const staff = STAFF.map((s, i) => ({ i, busy: null }));
@@ -172,6 +176,31 @@ export function attachGame(io) {
     p.seat = null;
     rpsCancel(p.id);
     if (!silent) io.emit('seat', { id: p.id, seat: null, x: p.x, z: p.z });
+    // Bàn hết khách: chờ 1 phút (lỡ khách đứng lên rồi ngồi lại) rồi dọn bàn, tính hoá đơn mới
+    if (!members(T).length) {
+      T.lastGuest = p.w;
+      clearTimeout(T.cleanTimer);
+      T.cleanTimer = setTimeout(() => { if (!members(T).length) resetTable(T); }, 60000);
+      T.cleanTimer.unref?.();
+    }
+  }
+  function resetTable(T) {
+    clearTimeout(T.cleanTimer);
+    T.lastGuest = null; T.lines = {}; T.payers = Object.create(null); T.total = 0; T.love = 0;
+    if (T.items.length) { T.items = []; io.emit('cleared', { t: T.id }); }
+  }
+
+  /* ---------- Rời quán (mất mạng, đóng tab, hoặc vào lại bằng kết nối mới) ---------- */
+  function leave(socket, p, quiet) {
+    if (players.get(p.id) !== p) return;
+    stand(socket, p, true);
+    if (p.w.dish?.sock === p.id) p.w.dish = null;
+    p.w.online = Math.max(0, p.w.online - 1); p.w.last = now();
+    players.delete(p.id);
+    io.emit('left', p.id);
+    io.emit('count', players.size);
+    if (!quiet) sys(`${p.name} đã về. Nhớ gọi xe nha 🚕`);
+    pushBoard();
   }
 
   /* ---------- Rửa chén ---------- */
@@ -204,19 +233,32 @@ export function attachGame(io) {
     const toast = m => socket.emit('toast', m);
     const ip = String(socket.handshake.headers['x-forwarded-for'] || socket.handshake.address || '').split(',')[0].trim();
 
+    // Mọi sự kiện đi qua đây: một gói tin hỏng chỉ bị bỏ qua, không làm sập cả quán
+    const on = (ev, fn) => socket.on(ev, (...a) => { try { fn(...a); } catch (e) { console.error(`[${ev}]`, e); } });
+
     socket.emit('hello', { now: now(), count: players.size, staff: staffPub() });
 
-    socket.on('join', d => {
+    on('join', d => {
       if (players.has(socket.id)) return;
-      const token = /^[a-z0-9-]{8,64}$/i.test(d?.token || '') ? d.token : null;
+      const token = typeof d?.token === 'string' && /^[a-z0-9-]{8,64}$/i.test(d.token) ? d.token : null;
       const { w, fresh, noGrant } = walletFor(token, ip);
+      // Vào lại sau khi rớt mạng: gỡ "bóng ma" của kết nối cũ, giữ điểm
+      const old = token && typeof d?.prevId === 'string' ? players.get(d.prevId) : null;
+      const back = !!d?.prevId;
+      let keepScore = 0;
+      if (old && old.w === w) {
+        keepScore = old.score;
+        const os = io.sockets?.sockets.get(old.id);
+        leave(os || { leave() {} }, old, true);
+        os?.disconnect(true);
+      }
       w.online++; w.last = now();
       const gender = d?.gender === 'nu' ? 'nu' : 'nam';
       const p = {
         id: socket.id, w, name: clean(d?.name, 18) || 'Lai rai ' + socket.id.slice(0, 3), gender,
         shirt: SHIRTS.includes(d?.shirt) ? d.shirt : SHIRTS[0], hair: HAIRS[gender].includes(d?.hair) ? d.hair : HAIRS[gender][0],
         x: (Math.random() - 0.5) * 1.2, z: -4.5, ry: 0, moving: false, seat: null, glass: 'bia',
-        drunk: 0, drunkAt: now(), score: 0, washing: false
+        drunk: 0, drunkAt: now(), score: keepScore, washing: false
       };
       players.set(socket.id, p);
       socket.join(socket.id);
@@ -224,26 +266,28 @@ export function attachGame(io) {
       if (noGrant) toast('Mạng này đã nhận đủ lượt tiền khởi nghiệp hôm nay – vô rửa chén kiếm tiền nhậu nha!');
       socket.broadcast.emit('joined', pub(p));
       io.emit('count', players.size);
-      sys(`${p.name} vừa tấp vô ${'quán Anh Ken'} 🛵`);
+      if (!back) sys(`${p.name} vừa tấp vô quán Anh Ken 🛵`);
       pushBoard();
     });
 
-    socket.on('move', d => {
+    on('move', d => {
       const p = me(); if (!p || p.seat) return;
       p.x = clamp(d?.x, -40, 40); p.z = clamp(d?.z, -14, 10.4); p.ry = clamp(d?.ry, -10, 10); p.moving = !!d?.moving;
       socket.broadcast.volatile.emit('moved', { id: p.id, x: p.x, z: p.z, ry: p.ry, moving: p.moving });
       if (p.washing && !nearSink(p)) { p.w.dish = null; setWashing(p, false); socket.emit('washEnd', {}); }
     });
 
-    socket.on('sit', d => {
+    on('sit', d => {
       const p = me(); if (!p) return;
-      const t = Math.floor(d?.t), s = Math.floor(d?.s);
+      const t = idx(d?.t), s = idx(d?.s);
       const T = tables[t]; if (!T || T.npc || !(s >= 0 && s < TABLES[t].n)) return;
       if (T.seats[s] && T.seats[s] !== p.id) return toast('Ghế này có người ngồi rồi!');
       const sp = seatPos(t, s);
       if (!p.seat && Math.hypot(p.x - sp.x, p.z - sp.z) > 2.6) return;
       if (p.washing) { p.w.dish = null; setWashing(p, false); }
       if (p.seat) stand(socket, p, true);
+      if (!members(T).length && T.lastGuest && T.lastGuest !== p.w) resetTable(T); // khách mới, hoá đơn mới
+      clearTimeout(T.cleanTimer);
       T.seats[s] = p.id; p.seat = { t, s }; p.x = sp.x; p.z = sp.z; p.ry = sp.ry; p.moving = false;
       socket.join(room(t));
       io.emit('seat', { id: p.id, seat: p.seat });
@@ -251,11 +295,11 @@ export function attachGame(io) {
       socket.emit('system', others.length ? `Bạn ngồi ${TABLES[t].name} cùng ${others.join(', ')} 🍻` : `Bạn ngồi ${TABLES[t].name}. Gọi món rồi rủ bạn bè vô nha!`);
       if (others.length) socket.to(room(t)).emit('system', `${p.name} vừa ngồi vào bàn 🙌`);
     });
-    socket.on('stand', () => { const p = me(); if (p) stand(socket, p); });
+    on('stand', () => { const p = me(); if (p) stand(socket, p); });
 
-    socket.on('glass', k => { const p = me(); if (!p || !['bia', 'tra'].includes(k)) return; p.glass = k; io.emit('glass', { id: p.id, glass: k }); });
+    on('glass', k => { const p = me(); if (!p || !['bia', 'tra'].includes(k)) return; p.glass = k; io.emit('glass', { id: p.id, glass: k }); });
 
-    socket.on('drink', () => {
+    on('drink', () => {
       const p = me(); if (!p?.seat || !limit('drink', 1.4)) return;
       if (p.glass === 'bia') {
         if (drunkNow(p.drunk, p.drunkAt, now()) >= 1) return toast('🤢 Say quá rồi! Đổi qua trà đá đi bạn ơi.');
@@ -264,13 +308,13 @@ export function attachGame(io) {
       io.emit('act', { id: p.id, type: 'drink', drunk: p.drunk, at: p.drunkAt });
     });
 
-    socket.on('order', d => {
-      const p = me(), T = myTable(); if (!p || !T) return;
+    on('order', d => {
+      const p = me(), T = myTable(); if (!p || !T || !d || typeof d !== 'object') return;
       if (!limit('order', 2)) return toast('Từ từ, quán đang làm món nè!');
       const keys = [];
-      for (const [k, q] of Object.entries(d || {})) { if (!MENU[k]) continue; for (let i = 0; i < clamp(Math.floor(q), 0, 10); i++) keys.push(k); }
+      for (const k of Object.keys(MENU)) { const q = Math.floor(clamp(own(d, k), 0, MAX_ORDER)); for (let i = 0; i < q; i++) keys.push(k); }
       if (!keys.length) return;
-      keys.length = Math.min(keys.length, 16);
+      if (keys.length > MAX_ORDER) return toast(`Mỗi lần gọi tối đa ${MAX_ORDER} món thôi nha, bớt lại giùm quán!`);
       const cost = keys.reduce((s, k) => s + MENU[k].price, 0);
       if (!charge(p, cost, 'Gọi món')) return;
       const job = schedule(T.id, keys);
@@ -279,9 +323,9 @@ export function attachGame(io) {
       io.to(room(T.id)).emit('system', `${p.name} gọi ${keys.length} món (${fmtVND(cost)}). ${['Bé Na', 'Anh Tèo'][job.w]} bưng ra liền!`);
     });
 
-    socket.on('buy', d => {
+    on('buy', d => {
       const p = me(), T = myTable(); if (!p || !T) return toast('Ngồi vào bàn rồi mới mua được nha!');
-      const c = CARTS[d?.cart]; if (!c || !c.items.includes(d?.k)) return;
+      const c = CARTS[idx(d?.cart)]; if (!c || !c.items.includes(d?.k)) return;
       const st = cartState(c, now()), TB = TABLES[T.id];
       if (!st.visible || Math.hypot(st.x - TB.x, st.z - TB.z) > CART_BUY_DIST) return toast('Xe đi xa rồi, kêu không kịp!');
       if (!limit('buy', 2)) return;
@@ -293,9 +337,9 @@ export function attachGame(io) {
       io.to(room(T.id)).emit('system', `${p.name} mua ${CART_ITEMS[d.k].name} (${fmtVND(price)})`);
     });
 
-    socket.on('staff:order', si => {
+    on('staff:order', si => {
       const p = me(), T = myTable(); if (!p || !T) return;
-      const S = staff[si]; if (!S) return;
+      const S = staff[idx(si)]; if (!S) return;
       if (S.busy) return toast(`${STAFF[si].name} đang ngồi bàn khác rồi, chọn người khác nha!`);
       if (!limit('staff', 2)) return;
       // tìm ghế trống gần người gọi nhất
@@ -312,9 +356,10 @@ export function attachGame(io) {
       io.to(room(T.id)).emit('system', `${p.name} mời ${STAFF[si].name} ra ngồi nâng ly cùng bàn (${STAFF_MIN} phút) 🥂`);
       clearTimeout(S.timer);
       S.timer = setTimeout(() => staffFree(si), (S.busy.until - t) * 1000);
+      S.timer.unref?.();
     });
 
-    socket.on('dzo:start', () => {
+    on('dzo:start', () => {
       const p = me(), T = myTable(); if (!T || T.dzo) return;
       if (T.cool.dzo && now() < T.cool.dzo) return;
       const t0 = now() + 0.5;
@@ -322,32 +367,32 @@ export function attachGame(io) {
       io.emit('dzo', { t: T.id, t0, by: p.name });
       setTimeout(() => endDzo(T), (DZO_HIT + 1.6) * 1000);
     });
-    socket.on('dzo:hit', () => {
+    on('dzo:hit', () => {
       const p = me(), T = myTable(); if (!T?.dzo || T.dzo.hits.has(p.id)) return;
       const diff = now() - 0.06 - (T.dzo.t0 + DZO_HIT);
       if (diff >= DZO_WINDOW[0] && diff <= DZO_WINDOW[1]) T.dzo.hits.set(p.id, diff);
       else socket.emit('dzoMiss', { early: diff < 0 });
     });
 
-    socket.on('rps:start', () => {
+    on('rps:start', () => {
       const p = me(), T = myTable(); if (!T || T.rps) return;
       const others = members(T).filter(id => id !== p.id);
       const R = { a: p.id, b: others.length ? null : 'bot', phase: others.length ? 'invite' : 'pick', until: now() + (others.length ? 8 : 6), picks: {} };
       rpsSet(T, R); rpsTimer(T, R);
     });
-    socket.on('rps:join', () => {
+    on('rps:join', () => {
       const p = me(), T = myTable(), R = T?.rps;
       if (!R || R.phase !== 'invite' || R.a === p.id) return;
       R.b = p.id; R.phase = 'pick'; R.until = now() + 6; rpsSet(T, R); rpsTimer(T, R);
     });
-    socket.on('rps:pick', k => {
+    on('rps:pick', k => {
       const p = me(), T = myTable(), R = T?.rps;
-      if (!R || R.phase !== 'pick' || !RPS[k] || (R.a !== p.id && R.b !== p.id)) return;
+      if (!R || R.phase !== 'pick' || !own(RPS, k) || (R.a !== p.id && R.b !== p.id)) return;
       R.picks[p.id] = k;
       if (R.picks[R.a] && (R.b === 'bot' || R.picks[R.b])) rpsResolve(T, R);
     });
 
-    socket.on('spin:start', () => {
+    on('spin:start', () => {
       const p = me(), T = myTable(); if (!T) return;
       if (T.spin && now() < T.spin.t0 + T.spin.dur + 1) return;
       const occ = T.seats.map((id, i) => (id ? i : -1)).filter(i => i >= 0);
@@ -357,36 +402,36 @@ export function attachGame(io) {
       io.emit('spin', { t: T.id, ...T.spin });
     });
 
-    socket.on('dice:start', () => {
+    on('dice:start', () => {
       const p = me(), T = myTable(); if (!T || T.dice) return;
       T.dice = { t0: now(), betUntil: now() + 7, bets: {} };
       io.emit('dice', { t: T.id, t0: T.dice.t0, betUntil: T.dice.betUntil, by: p.name });
       setTimeout(() => diceRoll(T), 7000);
     });
-    socket.on('dice:bet', side => {
+    on('dice:bet', side => {
       const p = me(), T = myTable(); if (!T?.dice || !['tai', 'xiu'].includes(side)) return;
       T.dice.bets[p.id] = side;
       io.to(room(T.id)).emit('diceBet', { id: p.id, name: p.name, side });
     });
 
-    socket.on('bill:open', () => {
+    on('bill:open', () => {
       const T = myTable(); if (!T) return;
       const lines = Object.entries(T.lines).map(([k, n]) => ({ k, n, price: k === '__staff' ? STAFF_PRICE : ALL_ITEMS[k].price }));
       socket.emit('bill', { t: T.id, lines, total: T.total, payers: T.payers, n: members(T).length });
     });
-    socket.on('table:clear', () => {
+    on('table:clear', () => {
       const T = myTable(); if (!T || !limit('clear', 5)) return;
       T.items = []; io.emit('cleared', { t: T.id });
     });
 
     /* Rửa chén */
-    socket.on('wash:start', () => {
+    on('wash:start', () => {
       const p = me(); if (!p || p.seat) return;
       if (!nearSink(p)) return toast('Lại gần bồn rửa chén trong quán đã!');
       if (p.w.dish && p.w.dish.sock === socket.id) return;
       setWashing(p, true); nextDish(socket, p);
     });
-    socket.on('wash:done', d => {
+    on('wash:done', d => {
       const p = me(), D = p?.w.dish; if (!D || D.sock !== socket.id || d?.token !== D.token) return;
       if (!nearSink(p)) { p.w.dish = null; setWashing(p, false); return socket.emit('washEnd', {}); }
       if (now() - D.at < D.need - 0.15) { return socket.emit('dishFail', { msg: 'Chưa sạch đâu, kỳ kỹ thêm chút!', token: D.token }); }
@@ -395,9 +440,9 @@ export function attachGame(io) {
       p.w.wash.push(now()); p.w.money += WASH_PAY; sendMoney(p, WASH_PAY, 'Rửa chén');
       nextDish(socket, p);
     });
-    socket.on('wash:stop', () => { const p = me(); if (!p) return; p.w.dish = null; setWashing(p, false); });
+    on('wash:stop', () => { const p = me(); if (!p) return; p.w.dish = null; setWashing(p, false); });
 
-    socket.on('chat', d => {
+    on('chat', d => {
       const p = me(); if (!p || !limit('chat', 0.5)) return;
       const text = clean(d?.text, 140); if (!text) return;
       const msg = { id: p.id, name: p.name, color: p.shirt, text };
@@ -405,17 +450,7 @@ export function attachGame(io) {
       else io.emit('chat', { ...msg, scope: 'quan' });
     });
 
-    socket.on('disconnect', () => {
-      const p = me(); if (!p) return;
-      stand(socket, p, true);
-      if (p.w.dish?.sock === socket.id) p.w.dish = null;
-      p.w.online = Math.max(0, p.w.online - 1); p.w.last = now();
-      players.delete(socket.id);
-      io.emit('left', socket.id);
-      io.emit('count', players.size);
-      sys(`${p.name} đã về. Nhớ gọi xe nha 🚕`);
-      pushBoard();
-    });
+    on('disconnect', () => { const p = me(); if (p) leave(socket, p); });
   });
 
   return { players, tables, wallets, staff, get jobs() { return jobs; } };

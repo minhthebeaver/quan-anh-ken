@@ -1,7 +1,6 @@
 // Dữ liệu & hàm dùng chung cho server (Node) và trình duyệt.
 
 export const SHOP_NAME = 'QUÁN ANH KEN';
-export const SHOP_PHONE = '';
 
 export const TABLE_H = 0.62;
 export const STOOL_H = 0.42;
@@ -71,6 +70,7 @@ export const CART_ITEMS = {
   keo_keo:    { name: 'Kẹo kéo',           emo: '🍬', price: 10000, model: 'candy' }
 };
 export const ALL_ITEMS = { ...MENU, ...CART_ITEMS };
+export const MAX_ORDER = 16;                 // tối đa số món mỗi lần gọi (client và server cùng dùng)
 
 /* ---------- Ví ---------- */
 export const START_MONEY = 500000;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { TABLES, STOOL_H, TABLE_H, MENU, SHOP_NAME, SHOP_PHONE, seatPos, SINK, WASH_PAY, UNIT } from './shared.js';
+import { TABLES, STOOL_H, TABLE_H, MENU, SHOP_NAME, seatPos, SINK, WASH_PAY, UNIT } from './shared.js';
 import { canvasTex, liveTex, fitText, softDot, bakeParts, mergeStatic, rng, hash } from './util.js';
 
 /* Bố cục: z dương = trong quán (mặt tiền z=6), z âm = ra đường (lề z=-5, đường tới -15) */
