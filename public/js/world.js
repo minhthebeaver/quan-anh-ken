@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TABLES, STOOL_H, TABLE_H, MENU, SHOP_NAME, seatPos, SINK, WASH_PAY, UNIT } from './shared.js';
+import { NOEL, addXmas } from './xmas.js';
 import { canvasTex, liveTex, fitText, softDot, bakeParts, mergeStatic, rng, hash, normalTex, sharedMat } from './util.js';
 
 /* Bố cục: z dương = trong quán (mặt tiền z=6), z âm = ra đường (lề z=-5, đường tới -15) */
@@ -567,6 +568,7 @@ export function buildWorld(scene, renderer, { light = false } = {}) {
     W.bikes.push({ g, dir, z: dir > 0 ? -12.6 - (i % 3) * 0.5 : -8.2 + (i % 3) * 0.4, speed: 6 + (i * 1.7) % 5, off: i * 19.3 });
   }
 
+  if (NOEL) W.xmas = addXmas(S, scene, W, { addCircle, light });
   W.staticCount = mergeStatic(S, scene);
   scene.remove(S);
   W.captureEnv(); W.bakeShadows();
@@ -576,6 +578,7 @@ export function buildWorld(scene, renderer, { light = false } = {}) {
     for (const b of W.bikes) { const span = 120, xx = ((t * b.speed + b.off) % span) - span / 2; b.g.position.set(b.dir * xx, -0.1, b.z); }
     W.halo.material.opacity = 0.58 + Math.sin(t * 2.1) * 0.05 + Math.sin(t * 5.3) * 0.03;
     W.sinkGlow.material.opacity = 0.3 + Math.sin(t * 3) * 0.2;
+    W.xmas?.(dt, t);
   };
   return W;
 }

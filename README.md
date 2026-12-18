@@ -14,6 +14,7 @@ Kiểm tra server: `npm test`
 - **Đồ hoạ**: bóng đổ, phản chiếu lấy từ chính con phố, đường ướt, bảng neon, dãy nhà xa, cây và mặt nhân vật làm lại.
 - **Điện thoại**: nút Ngồi/Rửa chén, kéo mạnh cần để chạy, chụm hai ngón để zoom, menu trượt từ dưới, chat không bị bàn phím che, chơi được cả màn ngang.
 - **Rớt mạng tự vào lại** đúng chỗ, đúng ghế, giữ điểm (nếu server khởi động lại thì ví và điểm vẫn reset).
+- **Noel** (tự bật 1/12 – 6/1, ép bằng `?noel=1` / `?noel=0`): 2 cây thông, dây lá thông, vòng hoa, băng rôn, đèn đổi màu, tuyết rơi, nhân viên đội mũ Noel.
 - Mỗi lần gọi tối đa 16 món; hoá đơn bàn không còn dính từ khách trước; server không sập vì gói tin hỏng.
 
 ## Có gì mới ở v2

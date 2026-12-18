@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TABLES, seatPos, KITCHEN, WAITER_NAMES, WAITER_SPEED, waiterPath, staffPath, pointAt, pathLen, CARTS, cartState, DZO_HIT, ALL_ITEMS, STAFF, STAFF_HOME } from './shared.js';
 import { makeChar, setPose, BLOB_M } from './human.js';
+import { NOEL, santaHat } from './xmas.js';
 import { hash, textSprite, canvasTex, softDot, lerpAngle, bakeParts, mergeStatic } from './util.js';
 import { VC, VCM } from './world.js';
 
@@ -65,6 +66,7 @@ export function createNpcs(scene, props, sfx) {
   KITCHEN.forEach((K, w) => {
     const ch = makeChar({ seed: 501 + w, gender: w ? 'nam' : 'nu', shirt: w ? '#2a2a2a' : '#c4161c', hair: w ? 'ngan' : 'duoi', shorts: false, apron: '#f2e8d0' });
     ch.root.position.set(K.x, 0, K.z); ch.root.rotation.y = Math.PI;
+    if (NOEL) ch.head.add(santaHat());
     const lbl = textSprite(WAITER_NAMES[w], { size: 26, scale: 0.26, bg: 'rgba(196,22,28,.85)', color: '#fff' }); lbl.position.y = 1.98; ch.root.add(lbl);
     const tray = new THREE.Group(); tray.position.set(0, 1.08, 0.42); ch.root.add(tray);
     tray.add(new THREE.Mesh(trayGeo, trayMat)); tray.visible = false;
@@ -77,6 +79,7 @@ export function createNpcs(scene, props, sfx) {
   STAFF.forEach((S, i) => {
     const ch = makeChar({ seed: 800 + i, gender: S.gender, shirt: S.shirt, hair: S.hair, shorts: false, sandal: '#1d1d1d' });
     const H = STAFF_HOME[i]; ch.root.position.set(H.x, 0, H.z); ch.root.rotation.y = Math.PI;
+    if (NOEL) ch.head.add(santaHat());
     const lbl = textSprite(S.name + ' 🥂', { size: 26, scale: 0.26, bg: 'rgba(232,67,106,.85)', color: '#fff' }); lbl.position.y = 1.98; ch.root.add(lbl);
     ch.setGlass('bia'); ch.sayY = 2.28; scene.add(ch.root);
     N.staff.push({ ch, walk: 0, ret: null, last: null });
