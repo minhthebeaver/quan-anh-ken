@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { KEN, KEN_CUP, KEN_SHOW, kenState, seatPos, TABLES, VESO, VESO_ROUTE, strollState, PARTY, XIEC, xiecPhase, fmtVND, MENU } from './shared.js';
 import { makeChar, setPose } from './human.js';
+import { makePerson } from './nguoiai.js';
 import { bakeParts, hash, lerpAngle, textSprite, emojiSprite, fitText, canvasTex } from './util.js';
 import { drawSign } from './saysay.js';
 
@@ -82,7 +83,7 @@ export function createSaigon({ scene, camera, renderer, socket, players, selfId,
   }
 
   /* ---- Cô Tư bán vé số ---- */
-  const veso = makeChar({ seed: 612, gender: 'nu', shirt: '#8a6ab8', pants: '#2a2432', hair: 'nonla', hairColor: '#6a625e', shorts: false, mouth: 'cuoi', specs: false });
+  const veso = makePerson({ seed: 612, gender: 'nu', shirt: '#8a6ab8', pants: '#2a2432', hair: 'nonla', hairColor: '#6a625e', shorts: false, mouth: 'cuoi', specs: false });
   veso.sayY = 1.98; scene.add(veso.root); let vw = 0, sold = -9;
   const tick = canvasTex(128, 64, g => { g.fillStyle = '#fff3d0'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#e0483a'; g.fillRect(0, 0, 128, 16); g.fillRect(0, 54, 128, 10); g.fillStyle = '#8a1c14'; g.textAlign = 'center'; fitText(g, '239568', 64, 43, 100, 24, 900); });
   const fan = new THREE.Group(), tm = new THREE.MeshStandardMaterial({ map: tick, roughness: 0.7, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: tick, emissiveIntensity: 0.25 });

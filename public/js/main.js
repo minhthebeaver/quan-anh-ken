@@ -3,7 +3,8 @@ import { TABLES, seatPos, MENU, CART_ITEMS, CARTS, cartNear, YARD, PARTY, drunkN
 import { buildWorld, blocked } from './world.js';
 import { createProps } from './props.js';
 import { createNpcs, cupAct, cupK, cupTurn } from './npc.js';
-import { glasses, makeChar, setPose } from './human.js';
+import { glasses, setPose } from './human.js';
+import { loadAi, makePerson } from './nguoiai.js';
 import { makePost } from './post.js';
 import { updateLod } from './lod.js';
 import { sfx } from './audio.js';
@@ -43,7 +44,7 @@ function applyQuality() {
 
 /* ====================== THẾ GIỚI ====================== */
 scene.onBeforeRender = (_r, _s, cam) => { glasses.sync(scene); if (cam === camera) updateLod(camera, renderer); };
-await fontReady;   // chữ có dấu trên bảng hiệu, bảng tên vẽ một lần nên phải đủ font trước
+await Promise.all([fontReady, loadAi()]);   // chữ có dấu trên bảng hiệu, bảng tên vẽ một lần nên phải đủ font trước
 const W = buildWorld(scene, renderer, { light: isTouch });
 const props = createProps(scene);
 props.kitchenSteam = W.dyn.steam;
@@ -60,7 +61,7 @@ N.findPlayer = id => players.get(id)?.ch.root.position;
 
 function createPlayer(p) {
   if (players.has(p.id)) return players.get(p.id);
-  const ch = makeChar({ seed: [...p.name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7), gender: p.gender, shirt: p.shirt, hair: p.hair });
+  const ch = makePerson({ seed: [...p.name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7), gender: p.gender, shirt: p.shirt, hair: p.hair });
   ch.root.position.set(p.x, 0, p.z); ch.root.rotation.y = p.ry;
   const label = textSprite(p.name, { border: 'rgba(255,192,74,.7)' }); label.position.y = 1.64; ch.root.add(label);
   scene.add(ch.root);

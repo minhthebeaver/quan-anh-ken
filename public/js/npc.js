@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { KEN_CUP, NPC_SEATS, TABLES, seatPos, KITCHEN, WAITER_NAMES, WAITER_SPEED, waiterPath, staffPath, pointAt, pathLen, CARTS, cartState, DZO_HIT, ALL_ITEMS, STAFF, STAFF_HOME } from './shared.js';
-import { makeChar, setPose, BLOB_M } from './human.js';
+import { setPose, BLOB_M } from './human.js';
+import { makePerson } from './nguoiai.js';
 import { NOEL, santaHat } from './xmas.js';
 import { hash, textSprite, liveTex, fitText, softDot, lerpAngle, bakeParts, rng } from './util.js';
 import { VC, VCM } from './world.js';
@@ -173,7 +174,7 @@ export function createNpcs(scene, props, sfx) {
     const G = GROUPS[T.npc];
     const chars = G.seats.map((s, i) => {
       const o = G.people[i % G.people.length];
-      const ch = makeChar({ seed: T.id * 31 + i * 7 + 3, ...o });
+      const ch = makePerson({ seed: T.id * 31 + i * 7 + 3, ...o });
       const sp = seatPos(T.id, s);
       ch.root.position.set(sp.x, 0, sp.z); ch.root.rotation.y = sp.ry; ch.baseRy = sp.ry; ch.seat = s;
       ch.setGlass(o.gender === 'nu' && i % 2 ? 'tra' : 'bia'); ch.setDrunk(G.drunk * (0.6 + hash(T.id, i) * 0.6));
@@ -192,9 +193,8 @@ export function createNpcs(scene, props, sfx) {
     plate: bakeParts([[new THREE.CylinderGeometry(1, 1, 1, 12), '#f4f2ec', 0, 0.01, 0, 0, 0, 0, 0.1, 0.02, 0.1], [new THREE.SphereGeometry(1, 8, 6), '#c8743a', 0, 0.03, 0, 0, 0, 0, 0.07, 0.03, 0.07]])
   };
   KITCHEN.forEach((K, w) => {
-    const ch = makeChar({ seed: 501 + w, gender: w ? 'nam' : 'nu', shirt: ['#c4161c', '#2a2a2a', '#1f7a4a'][w], hair: ['duoi', 'ngan', 'dinh'][w], shorts: false, apron: '#f2e8d0' });
+    const ch = makePerson({ seed: 501 + w, gender: w ? 'nam' : 'nu', shirt: ['#c4161c', '#2a2a2a', '#1f7a4a'][w], hair: ['duoi', 'ngan', 'dinh'][w], shorts: false, apron: '#f2e8d0', non: NOEL && santaHat() });
     ch.root.position.set(K.x, 0, K.z); ch.root.rotation.y = Math.PI;
-    if (NOEL) ch.head.add(santaHat());
     const lbl = textSprite(WAITER_NAMES[w], { size: 26, scale: 0.26, bg: 'rgba(196,22,28,.85)', color: '#fff' }); lbl.position.y = NOEL ? 2.0 : 1.74; ch.root.add(lbl);
     const tray = new THREE.Group(); tray.position.set(0, 0.8, 0.38); ch.root.add(tray);
     tray.add(new THREE.Mesh(trayGeo, trayMat)); tray.visible = false;
@@ -205,9 +205,8 @@ export function createNpcs(scene, props, sfx) {
 
   /* ---------- Phục vụ ngồi cùng nâng ly ---------- */
   STAFF.forEach((S, i) => {
-    const ch = makeChar({ seed: 800 + i, gender: S.gender, shirt: S.shirt, hair: S.hair, shorts: false, sandal: '#1d1d1d' });
+    const ch = makePerson({ seed: 800 + i, gender: S.gender, shirt: S.shirt, hair: S.hair, shorts: false, sandal: '#1d1d1d', non: NOEL && santaHat() });
     const H = STAFF_HOME[i]; ch.root.position.set(H.x, 0, H.z); ch.root.rotation.y = Math.PI;
-    if (NOEL) ch.head.add(santaHat());
     const lbl = textSprite(S.name + ' 🥂', { size: 26, scale: 0.26, bg: 'rgba(232,67,106,.85)', color: '#fff' }); lbl.position.y = NOEL ? 2.0 : 1.74; ch.root.add(lbl);
     ch.setGlass('bia'); ch.sayY = NOEL ? 2.3 : 2.04; scene.add(ch.root);
     N.staff.push({ ch, walk: 0, ret: null, last: null });
@@ -228,7 +227,7 @@ export function createNpcs(scene, props, sfx) {
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), BLOB_M); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.015; g.add(shade);
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ map: softDot('rgba(255,210,140,.45)', 64), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     glow.rotation.x = -Math.PI / 2; glow.position.y = 0.02; g.add(glow);
-    const seller = makeChar({ seed: 700 + c.id, gender: c.id ? 'nam' : 'nu', shirt: c.id ? '#5a7ab8' : '#b8546a', hair: c.id ? 'mu' : 'nonla', shorts: false });
+    const seller = makePerson({ seed: 700 + c.id, gender: c.id ? 'nam' : 'nu', shirt: c.id ? '#5a7ab8' : '#b8546a', hair: c.id ? 'mu' : 'nonla', shorts: false });
     seller.sayY = 1.9; scene.add(seller.root);
     const lbl = textSprite(c.name, { size: 24, scale: 0.24, bg: 'rgba(30,20,10,.75)' }); lbl.position.y = 2.25; g.add(lbl);
     N.carts.push({ c, g, seller, lastStop: -2, walk: 0 });

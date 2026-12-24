@@ -7,7 +7,7 @@ import { addLod, swapLod } from './lod.js';
 
 /* Nhân vật chibi nam / nữ: 1 SkinnedMesh thân + 1 mesh đầu → 2 draw call / người. Hình nặn sẵn bằng tools/nan-nguoi.mjs */
 /* Viền sáng quanh người + chút sáng nền theo màu da áo, giúp nhân vật tươi và nổi khỏi nền tối */
-const withRim = m => {
+export const withRim = m => {
   m.onBeforeCompile = s => {
     litByPool(s);
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -22,17 +22,17 @@ const BODY = withRim(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
 const BLOB_G = new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2);
 export const BLOB_M = new THREE.MeshBasicMaterial({ map: softDot('rgba(0,0,0,.62)', 64), transparent: true, depthWrite: false });
 const G = { cap: new THREE.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5), cyl: new THREE.CylinderGeometry(1, 1, 1, 18), cone: new THREE.ConeGeometry(1, 1, 20, 1), sph: new THREE.SphereGeometry(1, 9, 7) };
-const SKINS = ['#f2c4a2', '#e8b490', '#f7d2b6', '#dba582', '#f9dcc6'];
-const HAIRS = ['#2a1b15', '#1f1719', '#3d2418', '#2a1b15', '#5a3420'];
-const PANTS = ['#2b2f3a', '#3b4a63', '#5a4a3a', '#1f2a24', '#6b6f78', '#20232b', '#4a5d7a'];
+export const SKINS = ['#f2c4a2', '#e8b490', '#f7d2b6', '#dba582', '#f9dcc6'];
+export const HAIRS = ['#2a1b15', '#1f1719', '#3d2418', '#2a1b15', '#5a3420'];
+export const PANTS = ['#2b2f3a', '#3b4a63', '#5a4a3a', '#1f2a24', '#6b6f78', '#20232b', '#4a5d7a'];
 const SANDALS = ['#2a62c9', '#d23a2a', '#1d1d1d', '#e0e0e0', '#8a5a3a'];
 
 const HEAD = 2.3, INV = {}, cache = new Map(), cached = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
-const HATS = {
+export const HATS = {
   mu: [[G.cap, '#2a55b8', 0, 0.15, -0.008, -0.1, 0, 0, 0.129, 0.108, 0.129], [G.cyl, '#2a55b8', 0, 0.163, 0.105, 0.14, 0, 0, 0.088, 0.009, 0.075], [G.sph, '#ffffff', 0, 0.205, 0.1, -0.6, 0, 0, 0.026, 0.02, 0.008]],
   nonla: [[G.cone, '#ecd99a', 0, 0.222, -0.004, 0, 0, 0, 0.215, 0.13, 0.215]]
 };
-const bake = (key, parts) => { if (!cache.has(key)) cache.set(key, bakeParts(parts)); return cache.get(key); };
+export const bake = (key, parts) => { if (!cache.has(key)) cache.set(key, bakeParts(parts)); return cache.get(key); };
 
 export function makeChar(o = {}) {
   const seed = o.seed ?? Math.floor(Math.random() * 1e6);

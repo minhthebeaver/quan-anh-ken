@@ -7,7 +7,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/server.test.js test/vui.test.js test/karaoke.test.js test/nguoi.test.js test/rig-glb.test.js"
+    "test": "node --test test/server.test.js test/vui.test.js test/karaoke.test.js test/nguoi.test.js test/rig-glb.test.js test/chibi-ai.test.js"
   },
   "dependencies": {
     "express": "^4.21.2",

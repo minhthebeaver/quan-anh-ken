@@ -67,6 +67,8 @@ node tools/nan-nguoi.mjs --chi nam_dau,nam_toc   # chỉ vài phần
 ```
 Vị trí khớp trong công cụ phải khớp với `public/js/human.js`. Có model GLB riêng thì dùng `tools/rig-glb.mjs` để gắn xương.
 
+Khách và nhân viên dùng `public/models/khach-nam.bin`, `khach-nu.bin`: ảnh mẫu tạo bằng FLUX.1-schnell, dựng khối bằng TRELLIS.2, rồi `tools/chibi-ai.mjs` giảm lưới và gắn xương. File nào không tải được thì game tự dùng nhân vật nặn bằng mã.
+
 ## Deploy (Render)
 Build `npm install`, Start `npm start`. Dữ liệu ví lưu trong RAM (server khởi động lại sẽ reset).
 
