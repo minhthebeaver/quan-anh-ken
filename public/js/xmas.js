@@ -24,12 +24,12 @@ const LIGHT_COLS = ['#ff4040', '#40ff70', '#ffd040', '#4a90ff', '#ffffff'].map(c
 let hatGeo = null;
 export function santaHat() {
   hatGeo ??= bakeParts([
-    [G.tor, '#f4f1ea', 0, 0, 0, Math.PI / 2, 0, 0, 0.106, 0.106, 0.1],
-    [G.cone, '#c8141e', 0, 0.12, -0.01, -0.12, 0, 0, 0.098, 0.24, 0.098],
-    [G.sph, '#f4f1ea', 0, 0.25, -0.04, 0, 0, 0, 0.034, 0.034, 0.034]
+    [G.tor, '#f4f1ea', 0, 0, 0, Math.PI / 2, 0, 0, 0.106, 0.106, 0.085],
+    [G.cone, '#c8141e', 0, 0.09, -0.01, -0.12, 0, 0, 0.1, 0.18, 0.1],
+    [G.sph, '#f4f1ea', 0, 0.186, -0.03, 0, 0, 0, 0.034, 0.034, 0.034]
   ]);
   const m = new THREE.Mesh(hatGeo, VCX);
-  m.position.set(0, 0.182, -0.012); m.rotation.set(-0.42, 0, 0.12);
+  m.position.set(0, 0.176, -0.016); m.rotation.set(-0.3, 0, 0.1); m.scale.set(1.18, 0.95, 1.18);
   return m;
 }
 
@@ -73,8 +73,8 @@ export function addXmas(S, scene, W, { addCircle, light = false }) {
     });
     addCircle(x, z, 0.36 * h);
   };
-  tree(15.0, 3.9, 3.0);
-  tree(-14.9, 4.3, 2.3);
+  tree(29.6, 12.6, 3.4);
+  tree(-15.6, 4.6, 2.3);
 
   /* ---- Dây lá thông võng dọc mặt tiền ---- */
   const swag = (x1, x2, y, sag, zz) => {
@@ -124,13 +124,11 @@ export function addXmas(S, scene, W, { addCircle, light = false }) {
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.08 : 0.19; i ? starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
   const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 1 }).translate(0, 0, -0.02);
   const starM = new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xffb020, emissiveIntensity: 1.6, metalness: 0.4, roughness: 0.3 });
-  const glowM = new THREE.SpriteMaterial({ map: softDot('rgba(255,210,90,.9)', 128), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const glows = [];
   for (const [x, y, z, k] of stars) {
     const s = new THREE.Mesh(starGeo, starM); s.position.set(x, y, z); s.scale.setScalar(k); s.userData.dynamic = true; scene.add(s);
-    const gl = new THREE.Sprite(glowM); gl.position.set(x, y, z); gl.scale.setScalar(1.2 * k); scene.add(gl); glows.push([gl, s, k]);
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3 * k, 3 * k), new THREE.MeshBasicMaterial({ map: softDot('rgba(255,120,80,.35)', 128), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.02, z); scene.add(pool);
+    glows.push([W.addDot('rgb(255,210,90)', 0.9), s, k]);
+    W.glow.add('rgba(255,120,80,.35)', x, 0.02, z, 3 * k, 3 * k);
   }
 
   /* ---- Đèn nhấp nháy trên cây và dây lá ---- */
@@ -146,8 +144,8 @@ export function addXmas(S, scene, W, { addCircle, light = false }) {
 
   /* ---- Tuyết rơi nhẹ ngoài trời (trong quán có mái nên không có) ---- */
   // Hạt tuyết rơi trong shader: dữ liệu nạp 1 lần, không đẩy lại mỗi khung hình
-  const N = light ? 320 : 720, pos = new Float32Array(N * 3);
-  for (let i = 0; i < N; i++) { pos[i * 3] = (R() - 0.5) * 56; pos[i * 3 + 1] = R() * 10; pos[i * 3 + 2] = -16 + R() * 21.6; }
+  const N = light ? 380 : 860, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { pos[i * 3] = -28 + R() * 62; pos[i * 3 + 1] = R() * 10; pos[i * 3 + 2] = -16 + R() * (pos[i * 3] > 13 ? 33 : 21.6); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const snowM = new THREE.PointsMaterial({ map: softDot('rgba(255,255,255,1)', 32), size: 0.075, transparent: true, depthWrite: false, opacity: 0.85 });
   const uTime = { value: 0 };
@@ -171,7 +169,7 @@ export function addXmas(S, scene, W, { addCircle, light = false }) {
       tw.instanceColor.needsUpdate = true;
       if (step % 3 === 0) { const b = W.bulbs, n = b.count, s = step / 3 | 0; for (let i = 0; i < n; i++) b.setColorAt(i, LIGHT_COLS[(i + s) % 4]); b.instanceColor.needsUpdate = true; }
     }
-    for (const [gl, s, k] of glows) { gl.scale.setScalar((1.1 + Math.sin(t * 3) * 0.12) * k); s.rotation.y = t * 0.8; }
+    for (const [gl, s, k] of glows) { W.dots.set(gl, s.position.x, s.position.y, s.position.z, (1.1 + Math.sin(t * 3) * 0.12) * k); s.rotation.y = t * 0.8; }
     uTime.value = t % 1000;
   };
 }

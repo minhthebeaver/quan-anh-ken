@@ -102,6 +102,32 @@ export const sfx = {
     [1320, 1760].forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = f; const s = t + i * 0.08;
       g.gain.setValueAtTime(0.06 * v, s); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.18); o.connect(g).connect(master); o.start(s); o.stop(s + 0.2); });
   },
+  /* tiếng "chụp" của máy hình, tiếng lửa phụt, mèo kêu, chó sủa */
+  shutter(v = 0.6) {
+    if (!ok(v)) return; const t = ctx.currentTime;
+    for (const s of [0, 0.09]) { const n = ctx.createBufferSource(); n.buffer = noiseBuf(0.05); const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3200; const g = ctx.createGain(); g.gain.setValueAtTime(0.3 * v, t + s); g.gain.exponentialRampToValueAtTime(0.0001, t + s + 0.05); n.connect(f).connect(g).connect(master); n.start(t + s); }
+  },
+  fire(v = 1, dur = 1.2) {
+    if (!ok(v)) return; const t = ctx.currentTime, n = ctx.createBufferSource(); n.buffer = noiseBuf(dur + 0.4);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(1500, t + 0.18); f.frequency.exponentialRampToValueAtTime(220, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5 * v, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.3); n.connect(f).connect(g).connect(master); n.start(t);
+  },
+  meow(v = 0.7) {
+    if (!ok(v)) return; const t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; f.type = 'bandpass'; f.Q.value = 3;
+    o.frequency.setValueAtTime(420, t); o.frequency.linearRampToValueAtTime(680, t + 0.14); o.frequency.linearRampToValueAtTime(430, t + 0.5); f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1900, t + 0.18); f.frequency.linearRampToValueAtTime(800, t + 0.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2 * v, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55); o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.6);
+  },
+  bark(v = 0.7) {
+    if (!ok(v)) return; const t = ctx.currentTime;
+    for (const s of [0, 0.24]) { const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 1300; o.frequency.setValueAtTime(240, t + s); o.frequency.linearRampToValueAtTime(420, t + s + 0.04); o.frequency.exponentialRampToValueAtTime(150, t + s + 0.15); g.gain.setValueAtTime(0.0001, t + s); g.gain.linearRampToValueAtTime(0.24 * v, t + s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + s + 0.17); o.connect(f).connect(g).connect(master); o.start(t + s); o.stop(t + s + 0.2); }
+  },
+  /* giọng ngân "la": hai dải cộng hưởng của nguyên âm a, có rung giọng; và tiếng bass đệm */
+  la(f, dur = 0.4, v = 0.5) {
+    if (!ok(v)) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.96, t); o.frequency.linearRampToValueAtTime(f, t + 0.06); vib.frequency.value = 5.4; vg.gain.value = f * 0.012; vib.connect(vg).connect(o.frequency);
+    for (const [F, q, a] of [[720, 6, 1], [1150, 8, 0.6], [2600, 9, 0.18]]) { const b = ctx.createBiquadFilter(), bg = ctx.createGain(); b.type = 'bandpass'; b.frequency.value = F; b.Q.value = q; bg.gain.value = a; o.connect(b).connect(bg).connect(g); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3 * v, t + 0.05); g.gain.setValueAtTime(0.3 * v, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12); g.connect(master); o.start(t); vib.start(t); o.stop(t + dur + 0.15); vib.stop(t + dur + 0.15);
+  },
+  bass(f, v = 0.5) { if (!ok(v)) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.22 * v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(master); o.start(t); o.stop(t + 0.75); },
   scrub(v = 0.5) {
     if (!ok(v)) return; const t = ctx.currentTime;
     const n = ctx.createBufferSource(); n.buffer = noiseBuf(0.12); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2800; f.Q.value = 1.5;

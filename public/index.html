@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1a0d08">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,7 +22,7 @@
     <div class="eyebrow">Quán vỉa hè · Multiplayer · Tiền ảo</div>
     <h1>Quán <em>Anh Ken</em></h1>
     <p class="slogan">Một, hai, ba… <b>DZÔ!</b> </p>
-    <p class="lead">Mỗi người được tặng <b>500.000đ</b> tiền nhậu. Kiếm bàn 4 – 16 người, gọi ốc gọi bia, mời phục vụ ra ngồi nâng ly, oẳn tù tì, xoay chai, lắc xúc xắc. Hết tiền thì vô quán rửa chén kiếm thêm!</p>
+    <p class="lead">Mỗi người được tặng <b>500.000đ</b> tiền nhậu. Kiếm bàn 4 – 16 người, gọi ốc gọi bia, mời phục vụ ra ngồi nâng ly, oẳn tù tì, xoay chai, lắc xúc xắc, hát karaoke miễn phí. Ngồi xuống là <b>anh Ken</b> ra tận bàn cụng ly 100%! Mua vé số cô Tư, coi xiếc phun lửa, chụp hình ở sân khấu UI Say Say. Hết tiền thì vô rửa chén kiếm thêm!</p>
     <label class="field"><span>Tên giang hồ</span><input id="name" maxlength="18" placeholder="VD: Tuấn Bia" autocomplete="off" required></label>
     <div class="field"><span>Nhân vật</span><div class="genders"><button type="button" class="gbtn on" data-g="nam">👨 Nam</button><button type="button" class="gbtn" data-g="nu">👩 Nữ</button></div></div>
     <div class="field"><span>Màu áo</span><div id="shirts" class="swatches"></div></div>
@@ -43,6 +43,7 @@
     <button id="boardBtn" class="chip icon-btn" type="button" title="Bảng vàng">🏆</button>
     <button id="qualBtn" class="chip icon-btn" type="button" title="Chất lượng đồ hoạ">HD</button>
     <button id="soundBtn" class="chip icon-btn" type="button" title="Âm thanh">🔊</button>
+    <button id="karaBtn" class="chip icon-btn kara-btn" type="button" title="Karaoke (K)" aria-label="Karaoke">🎤<i id="kBadge" hidden></i></button>
   </div>
   <div id="board" class="chip board" hidden><div class="ttl">🏆 Bảng vàng tối nay</div><ol id="boardList"><li>Chưa có ai…</li></ol></div>
 
@@ -78,6 +79,35 @@
   <div id="dzoBig" class="dzo-big"></div>
   <div id="stick" class="stick"><div class="knob"></div></div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <!-- Karaoke: video luôn nằm trọn trong bảng, không để gì đè lên -->
+  <section id="kara" class="kara" aria-label="Karaoke" hidden>
+    <div id="kHead" class="k-head"></div>
+    <div id="kStage" class="k-stage" hidden></div>
+    <div class="k-ctl">
+      <button type="button" id="kGo" class="k-hot">▶ <span>Bắt đầu hát</span></button>
+      <button type="button" id="kMic"></button>
+      <button type="button" id="kClap">👏 <span>Vỗ tay</span> <b id="kClaps">0</b></button>
+      <button type="button" id="kSkip"></button>
+      <button type="button" id="kMore" class="k-sq" aria-label="Hàng chờ và âm lượng">☰</button>
+      <button type="button" id="kMin" class="k-sq" aria-label="Thu gọn">✕</button>
+    </div>
+    <p id="kHint" class="k-hint" hidden></p>
+    <div id="kBody" class="k-body">
+      <form id="kForm" class="k-form">
+        <input id="kLink" maxlength="500" placeholder="Dán link YouTube karaoke…" autocomplete="off" inputmode="url" required>
+        <input id="kTitle" maxlength="60" placeholder="Tên bài (không ghi cũng được)" autocomplete="off">
+        <div class="row"><a class="ghost sm" href="https://www.youtube.com/results?search_query=karaoke" target="_blank" rel="noopener">🔎 Tìm trên YouTube</a><button type="submit" class="primary sm">Chọn bài</button></div>
+      </form>
+      <div class="k-ttl">Hàng chờ</div>
+      <ol id="kQueue" class="k-queue"></ol>
+      <div class="k-ttl">Âm lượng máy bạn</div>
+      <label class="k-vol"><span>🎵 Nhạc</span><input type="range" id="kSong" min="0" max="100"></label>
+      <label class="k-vol"><span>🎙️ Giọng hát</span><input type="range" id="kVoice" min="0" max="100"></label>
+      <button type="button" class="ghost sm" id="kMute"></button>
+      <p class="k-note">Hát miễn phí, mỗi bài tối đa 8 phút. Video phát trực tiếp từ YouTube. Mic chỉ bật khi bạn bấm, giọng hát chỉ phát thẳng cho cả quán chứ không lưu lại.</p>
+    </div>
+  </section>
 
   <!-- Panels -->
   <div id="menuPanel" class="panel" hidden>
@@ -120,6 +150,7 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
+<script type="module" src="js/fonts.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
